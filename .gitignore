@@ -1,0 +1,37 @@
+# Build output
+/build/
+/out/
+/dist/
+
+# Compiled files
+*.o
+*.a
+*.so
+*.so.*
+*.elf
+*.bin
+*.img
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.log
+*.tmp
+*~
+
