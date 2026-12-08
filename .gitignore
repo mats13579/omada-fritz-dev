@@ -4,7 +4,7 @@
 /dist/
 
 # external References
-/reference/
+/references/
 
 # Compiled files
 *.o
