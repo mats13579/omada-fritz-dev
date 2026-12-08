@@ -1,4 +1,4 @@
-# omada-freetz
+# omada-fritz-dev
 
 Omada ECSP agent for AVM FRITZ! devices using Freetz-NG.
 
@@ -32,11 +32,11 @@ Die externen Referenzprojekte werden als Git-Submodule unter `references/` einge
 ### Repository-Struktur
 
 ```text
-omada-freetz/
-├── .git/
-├── .gitmodules
-├── .github/
-├── README.md
+|omada-fritz-dev/
+|├── .git/
+|├── .gitmodules
+|├── .github/
+|├── README.md
 └── references/
     ├── open-omada-device-agent/
     ├── omada-device-agent-cpp/
@@ -60,8 +60,8 @@ Jedes Referenz-Repository verwendet zwei Remotes:
 Das Hauptprojekt einschließlich aller Submodule klonen:
 
 ```bash
-git clone --recurse-submodules git@github.com:mats13579/omada-freetz.git
-cd omada-freetz
+git clone --recurse-submodules git@github.com:mats13579/omada-fritz-dev.git
+cd omada-fritz-dev
 ```
 
 Bei einem bereits vorhandenen Clone:
