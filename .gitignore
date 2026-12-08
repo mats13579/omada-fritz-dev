@@ -3,9 +3,6 @@
 /out/
 /dist/
 
-# external References
-/references/
-
 # Compiled files
 *.o
 *.a
