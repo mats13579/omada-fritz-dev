@@ -1,19 +1,23 @@
 [submodule "references/open-omada-device-agent"]
 	path = references/open-omada-device-agent
 	url = git@github.com:mats13579/open-omada-device-agent.git
+	branch = main
 	update = checkout
 
 [submodule "references/omada-device-agent-cpp"]
 	path = references/omada-device-agent-cpp
 	url = git@github.com:mats13579/omada-device-agent-cpp.git
+	branch = main
 	update = checkout
 
 [submodule "references/freetz-ng"]
 	path = references/freetz-ng
 	url = git@github.com:mats13579/freetz-ng.git
+	branch = master
 	update = checkout
 
 [submodule "references/openwrt"]
 	path = references/openwrt
 	url = git@github.com:mats13579/openwrt.git
+	branch = main
 	update = checkout
