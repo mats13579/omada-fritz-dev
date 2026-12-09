@@ -12,13 +12,13 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 case "$1" in
   1200ax)
     SUBMODULE="references/freetz-ng-1200ax"
-    CONFIG_SRC="etc/config-1200ax"
-    CONFIG_DST="${SUBMODULE}/.config"
+    CONFIG_SRC="${PROJECT_DIR}/etc/config-1200ax"
+    CONFIG_DST="${PROJECT_DIR}/${SUBMODULE}/.config"
     ;;
   7530ax)
     SUBMODULE="references/freetz-ng-7530ax"
-    CONFIG_SRC="etc/config-7530ax"
-    CONFIG_DST="${SUBMODULE}/.config"
+    CONFIG_SRC="${PROJECT_DIR}/etc/config-7530ax"
+    CONFIG_DST="${PROJECT_DIR}/${SUBMODULE}/.config"
     ;;
   *)
     echo "Usage: $0 <1200ax|7530ax> [menuconfig|build|flash]"
