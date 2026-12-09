@@ -10,8 +10,8 @@
 	branch = main
 	update = checkout
 
-[submodule "references/freetz-ng"]
-	path = references/freetz-ng
+[submodule "references/freetz-ng-1200ax"]
+	path = references/freetz-ng-1200ax
 	url = git@github.com:mats13579/freetz-ng.git
 	branch = master
 	update = checkout
