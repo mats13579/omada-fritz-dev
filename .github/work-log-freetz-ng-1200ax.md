@@ -1,7 +1,7 @@
 # Freetz-NG Build: FRITZ!Repeater 1200 AX
 
 ## Status
-In Progress
+Not Started
 
 ## Build-Info
 - **Device:** FRITZ!Repeater 1200 AX (HW268)
@@ -23,24 +23,32 @@ In Progress
 - **22:38** — Dependencies geprüft (Debian 13 trixie x86_64)
   - 21/57 Pakete bereits installiert
   - 36 Pakete fehlten, alle in Debian 13 verfügbar
-  - Install-Script: `builds/install-freetz-deps.sh`
+  - Install-Script: `etc/install-freetz-deps.sh`
 - **22:40** — `make menuconfig` nicht headless ausführbar (ncurses-UI)
 - **22:50** — Zwei Submodules eingerichtet (getrennte Builds):
   - `references/freetz-ng-1200ax` → 1200AX
   - `references/freetz-ng-7530ax` → 7530AX
   - Beide auf gleichem Upstream-Commit (d11f8ec334, Dec 9, 2026)
+- **23:15** — Build-Infrastruktur:
+  - Work-logs nach `.github/` verschoben
+  - `builds/` → `etc/` umbenannt
+  - `etc/build-freetz.sh` erstellt (menuconfig, build, flash)
+  - Config-Workflow: `.config` → `etc/config-1200ax` (commitfähig)
 
 ## Nächste Schritte
-1. [ ] Freetz-NG Dependencies installieren (`install-freetz-deps.sh`)
-2. [ ] `make menuconfig` starten: Target FRITZ!Repeater 1200 AX + FW 08.51
-3. [ ] Config auswählen (minimal/full/custom)
-4. [ ] `make` ausführen (Build: ~30-60 Min.)
-5. [ ] Ergebnis prüfen: `images/FRITZ.Repeater_1200_AX-08.51.image`
-6. [ ] Flashen per `push_firmware` (Ethernet, Bootloader)
+1. [ ] Freetz-NG Dependencies installieren (`etc/install-freetz-deps.sh`)
+2. [ ] Menuconfig: `./etc/build-freetz.sh 1200ax menuconfig`
+   - Target: FRITZ!Repeater 1200 AX
+   - Firmware: 08.51
+   - Config: minimal/full/custom
+3. [ ] Build: `./etc/build-freetz.sh 1200ax build` (~30-60 Min.)
+4. [ ] Config sichern: `cp references/freetz-ng-1200ax/.config etc/config-1200ax`
+5. [ ] Ergebnis prüfen: `references/freetz-ng-1200ax/images/FRITZ.Repeater_1200_AX-08.51.image`
+6. [ ] Flashen: `./etc/build-freetz.sh 1200ax flash` (Ethernet, Bootloader)
 
 ## Notes
 - Freetz-NG Build erfolgt im Source-Tree (kein `O=`-Support)
-- `.config` landet im Freetz-NG-Repo (`references/freetz-ng-1200ax/`)
+- `.config` landet im Freetz-NG-Repo (`references/freetz-ng-1200ax/.config`)
 - Build-Output: `references/freetz-ng-1200ax/images/`
 - **Dependencies (2026-12-09 22:45):** 59/60 erfüllt
   - `libncurses5-dev` veraltet → `libncurses-dev` (v6.5) installiert, gleichwertig

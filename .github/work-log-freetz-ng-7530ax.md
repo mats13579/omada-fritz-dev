@@ -13,15 +13,22 @@ Not Started
 
 ### 2026-12-09 — Setup
 - **22:50** — Submodule `references/freetz-ng-7530ax` angelegt (Commit d11f8ec334)
+- **23:15** — Build-Infrastruktur:
+  - Work-logs nach `.github/` verschoben
+  - `builds/` → `etc/` umbenannt
+  - `etc/build-freetz.sh` erstellt (menuconfig, build, flash)
 
 ## Nächste Schritte
-1. [ ] `make menuconfig` starten: Target FRITZ!Box 7530 AX + FW wählen
-2. [ ] Config auswählen (minimal/full/custom)
-3. [ ] `make` ausführen (Build: ~30-60 Min.)
-4. [ ] Ergebnis prüfen: `images/FRITZ.Box_7530_AX-*.image`
-5. [ ] Flashen per `push_firmware` (Ethernet, Bootloader)
+1. [ ] Menuconfig: `./etc/build-freetz.sh 7530ax menuconfig`
+   - Target: FRITZ!Box 7530 AX
+   - Firmware: wählen
+   - Config: minimal/full/custom
+2. [ ] Build: `./etc/build-freetz.sh 7530ax build` (~30-60 Min.)
+3. [ ] Config sichern: `cp references/freetz-ng-7530ax/.config etc/config-7530ax`
+4. [ ] Ergebnis prüfen: `references/freetz-ng-7530ax/images/FRITZ.Box_7530_AX-*.image`
+5. [ ] Flashen: `./etc/build-freetz.sh 7530ax flash` (Ethernet, Bootloader)
 
 ## Notes
 - Freetz-NG Build erfolgt im Source-Tree (kein `O=`-Support)
-- `.config` landet im Freetz-NG-Repo (`references/freetz-ng-7530ax/`)
+- `.config` landet im Freetz-NG-Repo (`references/freetz-ng-7530ax/.config`)
 - Build-Output: `references/freetz-ng-7530ax/images/`
