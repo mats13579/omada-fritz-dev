@@ -21,3 +21,8 @@
 	url = git@github.com:mats13579/openwrt.git
 	branch = main
 	update = checkout
+[submodule "references/freetz-ng-7530ax"]
+	path = references/freetz-ng-7530ax
+	url = git@github.com:mats13579/freetz-ng.git
+	branch = master
+	update = checkout
