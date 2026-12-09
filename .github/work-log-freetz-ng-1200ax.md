@@ -34,6 +34,10 @@ Not Started
   - `builds/` → `etc/` umbenannt
   - `etc/build-freetz.sh` erstellt (menuconfig, build, flash)
   - Config-Workflow: `.config` → `etc/config-1200ax` (commitfähig)
+- **23:55** — Configs gesichert:
+  - `etc/config-1200ax` (3188 Zeilen)
+  - `etc/config-7530ax` (3337 Zeilen)
+  - Commit `b8f432b`
 
 ## Nächste Schritte
 1. [ ] Freetz-NG Dependencies installieren (`etc/install-freetz-deps.sh`)

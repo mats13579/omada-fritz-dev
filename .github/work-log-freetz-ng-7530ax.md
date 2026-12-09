@@ -17,6 +17,9 @@ Not Started
   - Work-logs nach `.github/` verschoben
   - `builds/` → `etc/` umbenannt
   - `etc/build-freetz.sh` erstellt (menuconfig, build, flash)
+- **23:55** — Config gesichert:
+  - `etc/config-7530ax` (3337 Zeilen)
+  - Commit `b8f432b`
 
 ## Nächste Schritte
 1. [ ] Menuconfig: `./etc/build-freetz.sh 7530ax menuconfig`
