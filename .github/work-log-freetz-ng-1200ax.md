@@ -1,15 +1,15 @@
 # Freetz-NG Build: FRITZ!Repeater 1200 AX
 
 ## Status
-Not Started
-
-## Build-Info
-- **Device:** FRITZ!Repeater 1200 AX (HW268)
-- **Firmware:** 08.51 (aktuell auf Gerät)
-- **Freetz-NG:** ng26090 + Upstream-Sync (Commit d11f8ec334)
-- **Quell-Repo:** `references/freetz-ng-1200ax`
+Done
 
 ## Chronologie
+- **10.01 — 01:17** — Build erfolgreich
+  - Image: `images/1200AX_v1_08.51.all_freetz-ng-31217-d11f8ec334-ng26090_20261210-011703.image`
+  - Größe: 30.2 MB
+  - Kernel: 5.4.213 (GATE_08.50)
+  - Kernel-Module: 77 Einträge
+  - Source-FW: 268.08.51 rev138180 {ALL} [MyFRITZOS P1]
 
 ### 2026-12-09 — Setup & Vorbereitung
 - **22:20** — Analyse gestartet: Freetz-NG Support für 1200AX geprüft
@@ -40,15 +40,11 @@ Not Started
   - Commit `b8f432b`
 
 ## Nächste Schritte
-1. [ ] Freetz-NG Dependencies installieren (`etc/install-freetz-deps.sh`)
-2. [ ] Menuconfig: `./etc/build-freetz.sh 1200ax menuconfig`
-   - Target: FRITZ!Repeater 1200 AX
-   - Firmware: 08.51
-   - Config: minimal/full/custom
-3. [ ] Build: `./etc/build-freetz.sh 1200ax build` (~30-60 Min.)
-4. [ ] Config sichern: `cp references/freetz-ng-1200ax/.config etc/config-1200ax`
-5. [ ] Ergebnis prüfen: `references/freetz-ng-1200ax/images/FRITZ.Repeater_1200_AX-08.51.image`
-6. [ ] Flashen: `./etc/build-freetz.sh 1200ax flash` (Ethernet, Bootloader)
+1. [x] Freetz-NG Dependencies installieren
+2. [x] Menuconfig: `./etc/build-freetz.sh 1200ax menuconfig`
+3. [x] Build: `./etc/build-freetz.sh 1200ax build`
+4. [ ] Config aktualisieren: `cp references/freetz-ng-1200ax/.config etc/config-1200ax`
+5. [ ] Flashen: `./etc/build-freetz.sh 1200ax flash` (Ethernet, Bootloader)
 
 ## Notes
 - Freetz-NG Build erfolgt im Source-Tree (kein `O=`-Support)
