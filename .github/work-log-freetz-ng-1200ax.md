@@ -54,3 +54,6 @@ Done
   - `libncurses5-dev` veraltet → `libncurses-dev` (v6.5) installiert, gleichwertig
   - Alle anderen 59 Pakete: ✅
   - `ncftp` noch nicht installiert → im Install-Script enthalten
+- **[WSL2] Flash-Netzwerk (10.12.2026):**
+  - `networkingMode=mirrored` in `.wslconfig` nötig (Verbindung zu Fritz!Box-Geräten)
+  - Host-Adapter in Windows muss IP im `192.168.178.xxx`-Subnetz haben

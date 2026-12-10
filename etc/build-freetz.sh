@@ -14,7 +14,7 @@ case "$1" in
     SUBMODULE="references/freetz-ng-1200ax"
     CONFIG_SRC="${PROJECT_DIR}/etc/config-1200ax"
     CONFIG_DST="${PROJECT_DIR}/${SUBMODULE}/.config"
-    IMAGE_PATTERN="FRITZ.Repeater_1200_AX-*.image"
+    IMAGE_PATTERN="1200AX_*.image"
     ;;
   7530ax)
     SUBMODULE="references/freetz-ng-7530ax"
