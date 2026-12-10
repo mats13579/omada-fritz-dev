@@ -43,8 +43,8 @@ Done
 1. [x] Freetz-NG Dependencies installieren
 2. [x] Menuconfig: `./etc/build-freetz.sh 1200ax menuconfig`
 3. [x] Build: `./etc/build-freetz.sh 1200ax build`
-4. [ ] Config aktualisieren: `cp references/freetz-ng-1200ax/.config etc/config-1200ax`
-5. [ ] Flashen: `./etc/build-freetz.sh 1200ax flash` (Ethernet, Bootloader)
+4. [x] Config aktualisieren: `cp references/freetz-ng-1200ax/.config etc/config-1200ax`
+5. [x] Flashen: `./etc/build-freetz.sh 1200ax flash` (Ethernet, Bootloader)
 
 ## Notes
 - Freetz-NG Build erfolgt im Source-Tree (kein `O=`-Support)
