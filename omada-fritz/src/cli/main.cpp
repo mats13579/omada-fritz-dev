@@ -6,10 +6,14 @@
 #include <sstream>
 
 #include "openomada/application/settings.hpp"
+#include "openomada/application/cpu_ram_inform_provider.hpp"
 #include "openomada/domain/device_profile.hpp"
 #include "openomada/lifecycle/adoption.hpp"
 #include "openomada/lifecycle/discovery.hpp"
+#include "openomada/lifecycle/managed_session.hpp"
+#include "openomada/lifecycle/managed_request_handler.hpp"
 #include "openomada/lifecycle/reconnect.hpp"
+#include "openomada/lifecycle/session.hpp"
 #include "openomada/persistence/session_state_repository.hpp"
 #include "openomada/transport/tls_client.hpp"
 #include "openomada/transport/udp_discovery.hpp"
@@ -31,6 +35,106 @@ static void usage(const char* prog) {
 
 static std::string host_port(const std::string& host, std::uint16_t port) {
     return host + ":" + std::to_string(port);
+}
+
+static void run_managed_session_loop(
+    openomada::transport::TlsFrameTransport& transport,
+    const openomada::application::AgentSettings& settings,
+    const openomada::domain::AccessPointProfile& profile,
+    openomada::lifecycle::ManagedState& state,
+    openomada::persistence::JsonSessionStateRepository& state_repo
+) {
+    using namespace openomada::lifecycle;
+
+    // InformScheduler initialisieren
+    InformScheduler scheduler(settings.inform_interval_ms);
+    scheduler.start(state.sequence_id.value_or(0), 0);
+
+    // InformProvider erstellen
+    openomada::application::CpuRamInformProvider inform_provider;
+
+    // ControllerSession erstellen
+    openomada::lifecycle::ControllerSession controller_session;
+    controller_session.transition(openomada::lifecycle::LifecycleState::Managed);
+
+    std::cout << "Entering managed session loop." << std::endl;
+
+    auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()
+    ).count();
+
+    while (!g_shutdown) {
+        now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count();
+
+        // InformScheduler poll
+        auto scheduled = scheduler.poll(now_ms);
+        if (scheduled.due) {
+            std::cout << "Sending INFORM_REQUEST seq=" << scheduled.seq
+                      << " uptime=" << scheduled.uptime_seconds << "s" << std::endl;
+            auto inform_status = openomada::lifecycle::send_inform(
+                transport, settings, profile, inform_provider,
+                state.controller_id, scheduled, now_ms
+            );
+            if (!inform_status.ok) {
+                std::cerr << "INFORM send failed: " << inform_status.error << std::endl;
+                break;
+            }
+        }
+
+        // Managed requests empfangen und verarbeiten
+        auto recv_result = transport.receive_payload();
+        if (recv_result.ok && !recv_result.payload.empty()) {
+            // Es gibt Daten
+            std::string payload(recv_result.payload);
+            std::cout << "Received managed request: " << payload.substr(0, 100) << std::endl;
+
+            auto result = handle_managed_request(
+                transport, settings, &state, payload, now_ms
+            );
+
+            if (!result.ok) {
+                std::cerr << "Managed request handling failed: " << result.error << std::endl;
+                break;
+            }
+
+            if (result.should_clear_state) {
+                std::cout << "Clearing managed state (FORGET received)" << std::endl;
+                state = openomada::lifecycle::ManagedState{};
+                break;
+            }
+
+            if (result.should_end_session) {
+                std::cout << "Ending managed session (FORGET received)" << std::endl;
+                break;
+            }
+
+            if (result.action == ManagedRequestAction::SetResponse &&
+                result.config_version.has_value() && result.sequence_id.has_value()) {
+                state.config_version = static_cast<std::uint32_t>(*result.config_version);
+                state.sequence_id = static_cast<std::uint32_t>(*result.sequence_id);
+                state.updated_at = now_ms;
+
+                // State speichern
+                auto save_status = state_repo.save(state);
+                if (!save_status.ok) {
+                    std::cerr << "State save failed: " << save_status.error << std::endl;
+                } else {
+                    std::cout << "State saved to " << state_repo.path() << std::endl;
+                }
+            }
+        } else if (!recv_result.ok) {
+            // Fehler beim Empfang
+            std::cerr << "Receive error: " << recv_result.error << std::endl;
+            break;
+        }
+
+        // Kurze Pause, um CPU zu schonen
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    std::cout << "Managed session loop ended." << std::endl;
 }
 
 static openomada::transport::TransportStatus send_managed_rediscovery(
@@ -192,8 +296,21 @@ int main(int argc, char** argv) {
                     std::cout << "State saved to " << state_repo.path() << std::endl;
                 }
 
-                // TODO: Managed session loop hier einfügen
-                std::cout << "Managed session would start here (not yet implemented in simplified flow)" << std::endl;
+                // TLS Transport für Managed Session erstellen
+                openomada::transport::TlsFrameTransport tls;
+                auto connect_status = tls.connect(state.controller_host, state.manage_port, 15, false);
+                if (!connect_status.ok) {
+                    std::cerr << "Managed session connect failed: " << connect_status.error << std::endl;
+                    break;
+                }
+                std::cout << "TLS connection established for managed session." << std::endl;
+
+                // Managed session loop starten
+                openomada::domain::AccessPointProfile profile(settings);
+                run_managed_session_loop(
+                    tls, settings, profile, state, state_repo
+                );
+                tls.close();
                 break;
             }
 
@@ -314,8 +431,12 @@ int main(int argc, char** argv) {
                         std::cout << "State saved to " << state_repo.path() << std::endl;
                     }
 
-                    // TODO: Managed session loop hier einfügen
-                    std::cout << "Managed session would start here (not yet implemented in simplified flow)" << std::endl;
+                    // Managed session loop starten
+                    openomada::domain::AccessPointProfile profile(settings);
+                    run_managed_session_loop(
+                        tls, settings, profile, state, state_repo
+                    );
+                    tls.close();
 
                 } else {
                     std::cerr << "Adoption fehlgeschlagen: "
@@ -323,8 +444,6 @@ int main(int argc, char** argv) {
                               << " (" << adoption_result.detail << ")" << std::endl;
                     return 1;
                 }
-
-                tls.close();
             }
 
             udp.close();

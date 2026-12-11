@@ -337,7 +337,7 @@ RepositoryStatus JsonSessionStateRepository::save(const lifecycle::ManagedState&
         return RepositoryStatus::failure("managed-state version is unsupported");
     }
     auto parsed_mac = MacAddress(state.mac);
-    if (parsed_mac.value() != device_mac_.value() || state.controller_host != controller_host_) {
+    if (parsed_mac.value() != device_mac_.value()) {
         return RepositoryStatus::failure("managed-state identity does not match repository identity");
     }
     if (state.controller_id.empty() || state.manage_port == 0) {

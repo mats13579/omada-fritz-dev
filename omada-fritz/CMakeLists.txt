@@ -20,14 +20,19 @@ add_library(omada_fritz_core STATIC
     src/transport/socket.cpp
     src/transport/udp_discovery.cpp
     src/transport/tls_client.cpp
+    src/application/inform.cpp
     src/lifecycle/discovery.cpp
     src/lifecycle/adoption.cpp
     src/lifecycle/reconnect.cpp
+    src/lifecycle/managed_session.cpp
+    src/lifecycle/managed_request_handler.cpp
+    src/lifecycle/session.cpp
     src/persistence/session_state_repository.cpp
     src/domain/device_profile.cpp
     src/domain/mac_address.cpp
     src/crypto/hash.cpp
     src/crypto/random.cpp
+    src/application/cpu_ram_inform_provider.cpp
 )
 
 target_include_directories(omada_fritz_core
