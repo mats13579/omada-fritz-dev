@@ -638,7 +638,7 @@ for GNU/Linux 3.2.0, not stripped
 | 4 | INFORM_REQUEST mit wland_ctl-Telemetrie | Mittel | 🔧 Framework existiert, Payload fehlt |
 | 5 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
 | 6 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
-| 7 | Session-State Persistence (Re-Adoption nach reboot) | Niedrig | 🔧 Session-Repository-Stubs existieren |
+| 7 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ Phase 1 implementiert — s. Abschnitt "Phase 1: Session-State Persistence" |
 
 ## Abgeschlossene Arbeiten (Done)
 
