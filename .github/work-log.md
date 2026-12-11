@@ -640,6 +640,7 @@ for GNU/Linux 3.2.0, not stripped
 | 6 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
 | 7 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ State persistence + Managed Reconnect implementiert |
 | 8 | SET-Nachrichten vom Controller (type=4096) | Hoch | 🔧 Empfangen, aber noch nicht verarbeitet/antworten |
+| 9 | Managed Reconnect fehlgeschlagen (Controller antwortet nicht auf PRE_CONNECT_INFO rebuild=1) | Hoch | 🔧 Reconnect-Flow implementiert, aber Controller ignoriert |
 
 ## Abgeschlossene Arbeiten (Done)
 
@@ -738,6 +739,8 @@ for GNU/Linux 3.2.0, not stripped
 | 21 | Session-State Persistence (save/load/clear, atomic write, versioning) | ✅ |
 | 22 | Managed Reconnect (State laden, isFactory=false nach Reconnect, fallback zu Discovery) | ✅ |
 | 23 | State-Pfad nach /var/mod/root/omada-fritz (read-only fix) | ✅ |
+| 24 | State-Load prüft nur noch MAC (nicht Controller-Host) | ✅ |
+| 25 | Reconnect-Module (reconnect.hpp/cpp) aus Referenz, 3 Versuche, SO_REUSEADDR | ✅ |
 
 ### Phase 1: Session-State Persistence + Managed Reconnect + read-only fix (11.12.2026)
 
@@ -747,6 +750,10 @@ for GNU/Linux 3.2.0, not stripped
 - `main.cpp` — State wird nach erfolgreicher Adoption (INIT_SYNC_RESULT_ACK) gespeichert
 - `main.cpp` — Beim Start: State laden → bei vorhandenem State: Managed Reconnect (`isFactory=false`, `rebuild=1`) → bei Reconnect-Fehler: fallback zu Discovery (`isFactory=true`)
 - 10 Unit-Tests: save/load valid, non-existent file, MAC mismatch, controller host mismatch, invalid JSON, wrong version, wrong MAC save, permissions, clear(), wrong controller host save
+- `reconnect.hpp` + `reconnect.cpp` — Reconnect-Module aus Referenz (3 Versuche, Delay, Rediscovery)
+- `settings_for_managed_state()` + `adoption_options_for_managed_state()` Helper
+- `SO_REUSEADDR` auf UDP-Socket gesetzt
+- State-Load prüft nur noch MAC (nicht Controller-Host)
 
 **Geänderte Dateien:**
 
@@ -757,16 +764,30 @@ for GNU/Linux 3.2.0, not stripped
 | `src/cli/main.cpp` | State-Save nach Adoption + Managed Reconnect beim Start integriert |
 | `CMakeLists.txt` | session_state_repository.cpp zur Core-Bibliothek hinzugefügt |
 | `tests/test_persistence.cpp` | Neu — 10 Unit-Tests |
+| `include/openomada/lifecycle/reconnect.hpp` | Neu — Reconnect-Module aus Referenz |
+| `src/lifecycle/reconnect.cpp` | Neu — run_managed_reconnect(), 3 Versuche, Delay |
+| `src/transport/udp_discovery.cpp` | SO_REUSEADDR auf UDP-Socket |
 
 **Speicherort:** `/var/mod/root/omada-fritz/state.json` (FRITZ!OS read-only fix)
 **Format:** JSON, version=1, 0600 Berechtigungen
 **Inhalt nach Adoption:** MAC, Controller-Host, Controller-ID, manage_port, site_id, username, config_version, sequence_id, updated_at
 
 **Start-Verhalten:**
-- State vorhanden → Managed Reconnect (`isFactory=false`, `rebuild=1`)
+- State vorhanden → Managed Reconnect (3 Versuche, 1s Delay) → fallback zu Discovery
 - State nicht vorhanden → Discovery (`isFactory=true`)
 - Reconnect fehlgeschlagen → fallback zu Discovery
 
 **FRITZ!OS read-only fix:**
 - `/etc/omada-fritz/` ist read-only auf FRITZ!OS
 - State-File nach `/var/mod/root/omada-fritz/state.json` geändert (persistent, Freetz-Overlay)
+
+**State-Load Fix:**
+- Load prüft nur noch MAC, nicht Controller-Host
+- Controller-Host aus State-File wird für Reconnect verwendet
+
+**Reconnect-Module:**
+- `run_managed_reconnect()` aus Referenz adaptiert
+- `settings_for_managed_state()` setzt controller_host/id/port aus State
+- `adoption_options_for_managed_state()` setzt managed_reconnect=true
+- 3 Versuche mit 1s Delay dazwischen
+- Managed Rediscovery deaktiviert (UDP-Port-Konflikt)
