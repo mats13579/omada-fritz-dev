@@ -9,15 +9,13 @@
 
 static void usage(const char* prog) {
     std::cerr << "Usage: " << prog
-              << " --mac <MAC> --controller <HOST> [--site-id <ID>]"
+              << " --mac <MAC> [--site-id <ID>]"
               << " --device-name <NAME> --model <MODEL>"
-              << " [--device-ip <IP>]"
               << std::endl;
 }
 
 int main(int argc, char** argv) {
     openomada::application::AgentSettings settings;
-    std::string controller_host;
     std::string site_id;
 
     // Minimal argument parsing
@@ -25,9 +23,6 @@ int main(int argc, char** argv) {
         std::string arg = argv[i];
         if (arg == "--mac" && i + 1 < argc) {
             settings.mac = openomada::domain::MacAddress(argv[++i]);
-        } else if (arg == "--controller" && i + 1 < argc) {
-            controller_host = argv[++i];
-            settings.controller_host = controller_host;
         } else if (arg == "--site-id" && i + 1 < argc) {
             site_id = argv[++i];
             settings.site_id = site_id;
@@ -35,25 +30,20 @@ int main(int argc, char** argv) {
             settings.device_name = argv[++i];
         } else if (arg == "--model" && i + 1 < argc) {
             settings.model = argv[++i];
-        } else if (arg == "--device-ip" && i + 1 < argc) {
-            settings.device_ip = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             usage(argv[0]);
             return 0;
         }
     }
 
-    if (!settings.mac.value().empty() && !controller_host.empty()) {
-        // Lokale IP auto-erkennen, falls nicht explizit gesetzt
-        if (settings.device_ip == "0.0.0.0") {
-            std::string detected = openomada::transport::detect_local_ip(controller_host);
-            if (!detected.empty()) {
-                settings.device_ip = detected;
-            }
+    if (!settings.mac.value().empty()) {
+        // Lokale IP auto-erkennen aus /proc/net/fib_trie
+        std::string detected = openomada::transport::detect_local_ip();
+        if (!detected.empty()) {
+            settings.device_ip = detected;
         }
 
         std::cout << "Starting discovery for " << settings.mac.value()
-                  << " at " << controller_host
                   << " (device_ip=" << settings.device_ip << ")"
                   << std::endl;
 

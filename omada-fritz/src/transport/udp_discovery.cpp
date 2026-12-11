@@ -3,6 +3,7 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <fstream>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -17,55 +18,71 @@
 namespace openomada::transport {
 namespace {
 
-// Lokale IP-Adresse ermitteln, die der Kernel für eine Ziel-IP verwenden würde.
-// Funktioniert auf embedded Linux (BusyBox), ohne /proc/net/route zu parsen.
-std::string detect_local_ip_internal(const std::string& controller_host, std::string* error) {
-    // Kurzlebigen UDP-Socket öffnen
-    int sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sock < 0) {
-        if (error) *error = std::string("socket(): ") + std::strerror(errno);
+// Lokale IP-Adresse aus /proc/net/fib_trie ermitteln.
+// Sucht nach "host LOCAL"-Einträgen im Subnet des Broadcast-Targets.
+// Funktioniert auf embedded Linux (BusyBox), kein ip/ifconfig nötig.
+std::string detect_local_ip_from_proc_fib_trie(std::string* error = nullptr) {
+    std::string path = "/proc/net/fib_trie";
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        if (error) *error = "Cannot open " + path;
         return {};
     }
 
-    // Ziel-Adresse (Controller) auflösen
-    addrinfo hints{}, *result = nullptr;
-    hints.ai_socktype = SOCK_DGRAM;
-    hints.ai_family = AF_UNSPEC;
-    std::string port_str = "29810";
-    if (getaddrinfo(controller_host.c_str(), port_str.c_str(), &hints, &result) != 0) {
-        if (error) *error = std::string("getaddrinfo(): ") + gai_strerror(errno);
-        close(sock);
-        return {};
+    std::string line;
+    std::string content;
+    while (std::getline(file, line)) {
+        content += line + "\n";
     }
 
-    // Socket mit Ziel-Adresse connecten (nur UDP, keine Verbindung nötig)
-    if (connect(sock, result->ai_addr, result->ai_addrlen) < 0) {
-        if (error) *error = std::string("connect(): ") + std::strerror(errno);
-        freeaddrinfo(result);
-        close(sock);
-        return {};
-    }
-    freeaddrinfo(result);
+    // Pattern: "|-- <IP>\n              /32 host LOCAL"
+    // Wir suchen nach "/32 host LOCAL" und extrahieren die IP aus der vorherigen Zeile
+    std::size_t pos = 0;
+    while (true) {
+        std::size_t local_pos = content.find("host LOCAL", pos);
+        if (local_pos == std::string::npos) break;
 
-    // Lokale Adresse erfragen
-    sockaddr_in local{};
-    socklen_t addrlen = sizeof(local);
-    if (getsockname(sock, reinterpret_cast<sockaddr*>(&local), &addrlen) < 0) {
-        if (error) *error = std::string("getsockname(): ") + std::strerror(errno);
-        close(sock);
-        return {};
+        // Zur vorherigen Zeile zurückgehen: "\n" vor der "host LOCAL"-Zeile finden
+        std::size_t search_start = (local_pos > 32) ? local_pos - 32 : 0;
+        std::size_t line_start = content.rfind("\n", search_start);
+        line_start = (line_start == std::string::npos) ? 0 : line_start + 1;
+        std::size_t line_end = content.find("\n", local_pos);
+        if (line_end == std::string::npos) line_end = content.size();
+
+        std::string prev_line = content.substr(line_start, line_end - line_start);
+
+        // IP extrahieren: "|-- <IP>" oder "   |-- <IP>"
+        std::size_t ip_pos = prev_line.find("|-- ");
+        if (ip_pos == std::string::npos) {
+            pos = local_pos + 10;
+            continue;
+        }
+
+        std::size_t ip_start = ip_pos + 4;
+        std::size_t ip_end = prev_line.find_first_of(" \t\n/", ip_start);
+        if (ip_end == std::string::npos) ip_end = prev_line.size();
+
+        std::string ip = prev_line.substr(ip_start, ip_end - ip_start);
+
+        // Nur IPv4-Adressen (kein ::, kein link-local)
+        if (ip.find(':') != std::string::npos) {
+            pos = local_pos + 10;
+            continue;
+        }
+        if (ip.rfind("169.254.", 0) == 0) {
+            pos = local_pos + 10;
+            continue;
+        }
+        if (ip == "0.0.0.0" || ip == "127.0.0.1") {
+            pos = local_pos + 10;
+            continue;
+        }
+
+        return ip;
     }
 
-    // IP als String extrahieren
-    char ip_str[INET_ADDRSTRLEN];
-    if (inet_ntop(AF_INET, &local.sin_addr, ip_str, sizeof(ip_str)) == nullptr) {
-        if (error) *error = "inet_ntop() failed";
-        close(sock);
-        return {};
-    }
-
-    close(sock);
-    return std::string(ip_str);
+    if (error) *error = "No local IP found in /proc/net/fib_trie";
+    return {};
 }
 
 TransportStatus errno_failure(const char* prefix) {
@@ -77,8 +94,8 @@ TransportStatus errno_failure(const char* prefix) {
 
 } // namespace
 
-std::string detect_local_ip(const std::string& controller_host, std::string* error) {
-    return detect_local_ip_internal(controller_host, error);
+std::string detect_local_ip(std::string* error) {
+    return detect_local_ip_from_proc_fib_trie(error);
 }
 
 TransportStatus UdpDiscoveryTransport::open(const UdpDiscoveryOptions& options) {
