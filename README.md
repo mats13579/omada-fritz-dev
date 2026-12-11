@@ -15,6 +15,36 @@ Omada ECSP agent for AVM FRITZ! devices using Freetz-NG.
 - Investigate SSID and VLAN configuration
 - Keep protocol implementation independent from platform-specific code
 
+## Build
+
+```bash
+# Native (x86_64, Dev-Testing)
+cd omada-fritz
+cmake -B build-x86_64 -DCMAKE_BUILD_TYPE=Release
+cmake --build build-x86_64
+
+# ARM (32-bit, static, for 1200AX)
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=arm-linux-gnueabihf.cmake \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS="-static"
+cmake --build build
+```
+
+## Deployment auf 1200AX
+
+```sh
+dd if=omada-fritz/build/omada-fritz-agent bs=1 | \
+  sshpass -p 'Freetz-ng' ssh root@192.168.178.9 \
+  "cat > /tmp/omada-fritz-agent"
+```
+
+## Usage
+
+```sh
+ssh root@192.168.178.9 \
+  '/tmp/omada-fritz-agent --mac "56:e6:36:eb:99:59" \
+  --model "EAP110" --device-name "OpenOmada-AP"'
+```
+
 ## Architecture
 
 - `src/ecsp`: Omada ECSP protocol

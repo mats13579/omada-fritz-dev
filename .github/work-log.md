@@ -172,6 +172,14 @@ Der Freetz-Build war bereits abgeschlossen und wurde während der Reconnaissance
 - ✅ /proc/net/arp: 6 ARP-Einträge geparst
 - ✅ Binary installiert unter `/var/bin/omada-fritz-agent`
 
+### Start des ECSP Discovery Agents
+
+```sh
+ssh root@192.168.178.9 \
+  '/tmp/omada-fritz-agent --mac "56:e6:36:eb:99:59" \
+  --model "EAP110" --device-name "OpenOmada-AP"'
+```
+
 ### Nächste Schritte
 
 1. ECSP Discovery- und Adoption-Code implementieren (aus omada-device-agent-cpp)
