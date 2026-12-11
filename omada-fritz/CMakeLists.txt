@@ -19,14 +19,30 @@ add_library(omada_fritz_core STATIC
     src/protocol/ecsp_builders.cpp
     src/transport/socket.cpp
     src/transport/udp_discovery.cpp
+    src/transport/tls_client.cpp
     src/lifecycle/discovery.cpp
+    src/lifecycle/adoption.cpp
     src/domain/device_profile.cpp
     src/domain/mac_address.cpp
+    src/crypto/hash.cpp
+    src/crypto/random.cpp
 )
 
 target_include_directories(omada_fritz_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+# OpenSSL aus eigenem ARM Build (hard-float, EABI5)
+set(OPENSSL_ROOT_DIR "/tmp/openssl")
+target_include_directories(omada_fritz_core PUBLIC
+    ${OPENSSL_ROOT_DIR}/include
+)
+target_link_libraries(omada_fritz_core PRIVATE
+    ${OPENSSL_ROOT_DIR}/libssl.a
+    ${OPENSSL_ROOT_DIR}/libcrypto.a
+    -ldl
+    -latomic
 )
 
 target_compile_options(omada_fritz_core PRIVATE

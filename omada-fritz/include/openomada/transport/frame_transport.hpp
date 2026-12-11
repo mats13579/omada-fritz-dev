@@ -18,6 +18,8 @@ struct ReceiveResult {
     bool ok{false};
     bool timeout{false};
     std::string payload{};
+    std::string source_ip{};
+    std::uint16_t source_port{0};
     std::string error{};
 };
 

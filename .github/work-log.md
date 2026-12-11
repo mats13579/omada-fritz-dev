@@ -176,8 +176,14 @@ Der Freetz-Build war bereits abgeschlossen und wurde während der Reconnaissance
 
 ```sh
 ssh root@192.168.178.9 \
-  '/tmp/omada-fritz-agent --mac "56:e6:36:eb:99:59" \
-  --model "EAP110" --device-name "OpenOmada-AP"'
+  'nohup /var/bin/omada-fritz-agent \
+  --mac "56:e6:36:eb:99:59" \
+  --model "fritz-1200ax" \
+  --device-name "fritz-1200ax-rep" \
+  --device-ip "192.168.178.9" \
+  --device-username "admin" \
+  --device-password "admin" \
+  >/tmp/omada.log 2>&1 &'
 ```
 
 ### Nächste Schritte
@@ -552,4 +558,179 @@ ssh root@192.168.178.9 'cat /tmp/omada.log'
 - ✅ ARM-Build erfolgreich (2.0 MB, statisch)
 - ✅ Deployment auf 1200AX erfolgreich
 - ✅ Discovery-Payload valid (6/6 Klammern)
-- ✅ Binary läuft auf 1200AX, sendet Discovery-Brcasts
+|- ✅ Binary läuft auf 1200AX, sendet Discovery-Brcasts
+
+## 10. ECSP Adoption: TLS-Client + Discovery-Port Fix
+
+### Problem: Discovery-Response vom Controller nicht empfangen
+
+- **Symptom:** Controller antwortet nicht auf Discovery-Broadcasts
+- **Ursache:** UDP-Socket an Port 0 (random) gebunden, Controller sendet PRE_ADOPT_REQUEST an Port 29810
+- **Fix:** `main.cpp:76` — `udp_opts.local_port = 29810` (ECSP Discovery-Port)
+
+### OpenSSL-Integration für Adoption-Handshake
+
+- **Problem:** Freetz-NG OpenSSL (soft-float, uClibc) nicht kompatibel zu Cross-Compiler (hard-float, glibc)
+- **Lösung:** OpenSSL 3.5.10 aus Quellcode kompiliert (hard-float, EABI5, statisch)
+- **Build:** `perl ./Configure linux-armv4 no-shared no-pic` → `libssl.a` + `libcrypto.a`
+- **CMakeLists.txt:** OpenSSL aus `/tmp/openssl` gelinkt (-ldl, -latomic)
+
+### Build-Status
+
+| Ziel | Architektur | Linker | Größe | TLS |
+|---|---|---|---|---|
+| ARM | 32-bit EABI5 | Statisch | 6.0 MB | OpenSSL 3.5.10 ✅ |
+
+**Binary-Info (ARM):**
+```
+ELF 32-bit LSB executable, ARM, EABI5 version 1 (GNU/Linux), statically linked
+for GNU/Linux 3.2.0, not stripped
+```
+
+### Deployment auf 1200AX
+
+- ✅ Binary deployed: `/var/bin/omada-fritz-agent` (6 MB)
+- ✅ Socket gebunden an `192.168.178.9:29810`
+- ✅ Discovery-Broadcasts gesendet (734-735 Bytes, seq=1-26+)
+- ⚠️ Controller sendet noch keine PRE_ADOPT_REQUEST (Gerät muss in Omada-UI "zugelassen" werden)
+
+### Adoption-Handshake implementiert (`run_v2_initial_sync`)
+
+| Schritt | Nachricht | Status |
+|---|---|---|
+| 1 | PRE_CONNECT_INFO (type=3) | ✅ Implementiert |
+| 2 | PRE_CONNECT_INFO_RESPONSE (type=4) | ✅ Receive + Parse |
+| 3 | DEVICE_VERIFY_INFO (type=5) | ✅ MD5 auth calculated |
+| 4 | DEVICE_VERIFY_RESPONSE (type=6) | ✅ Auth verified |
+| 5 | SYSTEM_VERIFY_RESULT (type=7) | ✅ Implemented |
+| 6 | VERIFY_RESULT_ACK (type=8) | ✅ Received |
+| 7 | DEVICE_NEGOTIATION (type=9) | ✅ Implemented |
+| 8 | SYSTEM_NEGOTIATION (type=10) | ✅ Config/Sequence extrahiert |
+| 9 | INIT_SYNC_RESULT (type=11) | ✅ Implemented |
+| 10 | INIT_SYNC_RESULT_ACK (type=12) | ✅ Received → ok=true |
+
+### TLS-Client (`TlsFrameTransport`)
+
+- TCP-Socket + SSL-Handshake (TLS 1.2, client mode)
+- Frame-Encoding: 4-Byte BE length prefix + JSON
+- Frame-Decoding: length prefix → payload → JSON parse
+- Zertifikats-Verifikation optional (`tls_verify=false`)
+
+### Offene Probleme
+
+1. **Controller antwortet noch nicht auf Discovery**
+   - Controller sendet PRE_ADOPT_REQUEST erst nach manuellem Start des Adoption-Prozesses in der Omada-UI
+   - Dann sendet Controller PRE_ADOPT_REQUEST an `192.168.178.9:29810`
+   - Device antwortet mit PRE_CONNECT_INFO → Adoption-Handshake startet
+
+2. **Device Account Credentials**
+   - `--device-username` und `--device-password` CLI-Argumente existieren
+   - Wird für MD5 auth in DEVICE_VERIFY_INFO benötigt
+   - Noch nicht im Startup-Skript verwendet
+
+## Offene Arbeiten (Open)
+
+| # | Aufgabe | Priorität | Status |
+|---|---|---|---|
+| 1 | Adoption-Prozess manuell starten (Controller sendet PRE_ADOPT_REQUEST) | Hoch | 🔧 Adoption nicht abgeschlossen → muss immer händisch gestartet werden |
+| 2 | Device Account Credentials im Startup-Skript | Hoch | 🔧 CLI-Args existieren, noch nicht genutzt |
+| 3 | TLS-Adoption gegen Controller testen | Hoch | 🔧 Code ready, Blocker: Schritt 1 |
+| 4 | INFORM_REQUEST mit wland_ctl-Telemetrie | Mittel | 🔧 Framework existiert, Payload fehlt |
+| 5 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
+| 6 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
+| 7 | Session-State Persistence (Re-Adoption nach reboot) | Niedrig | 🔧 Session-Repository-Stubs existieren |
+
+## Abgeschlossene Arbeiten (Done)
+
+| # | Aufgabe | Datum |
+|---|---|---|
+| 1 | Konzept-Erstellung + Referenz-Analyse | ✅ |
+| 2 | SSH-Reconnaissance auf 1200AX (wland_ctl, /proc/net/arp) | ✅ |
+| 3 | AVM Platform Adapter (wland_ctl Parser) | ✅ |
+| 4 | ECSP V2 Frame-Codec + JSON-Building | ✅ |
+| 5 | Discovery-Broadcast (UDP, Port 29810) | ✅ |
+| 6 | Discovery-Payload exakt (isFactory, mainMac, timestamp, dest) | ✅ |
+| 7 | JSON-Struktur-Bug in build_message_json() | ✅ |
+| 8 | Device IP Auto-Erkennung (getsockname) | ✅ |
+| 9 | ARM Cross-Compilation (statisch, EABI5) | ✅ |
+| 10 | OpenSSL 3.5.10 hard-float Build | ✅ |
+| 11 | TLS-Client für Adoption (TlsFrameTransport) | ✅ |
+| 12 | Adoption-Handshake (run_v2_initial_sync, 10 Schritte) | ✅ |
+| 13 | UDP-Socket an Port 29810 binden | ✅ |
+| 14 | Deployment auf 1200AX + Discovery-Loop läuft | ✅ |
+| 15 | Controller-IP aus UDP-Quelle extrahieren (`source_ip`) | ✅ |
+| 16 | `controller_id` aus `destination_id` (PRE_ADOPT) | ✅ |
+| 17 | TLS Frame-Decode Fix (4-Byte-Header rekonstruieren) | ✅ |
+| 18 | `calculate_md5_mode_auth` → SHA256(SHA256(username+MD5(password))+random_key) | ✅ |
+| 19 | Adoption erfolgreich (Controller antwortet, Handshake durchlaufen) | ✅ |
+| 20 | INFORM-Loop: periodic INFORM_REQUEST alle 60s + SET/FORGET-Erkennung | ✅ |
+
+## 11. Aktueller Status (11. Dezember 2026)
+
+### ECSP V2 Full Handshake — Erfolgreich durchlaufen
+
+**Discovery:**
+- ✅ UDP-Broadcast auf Port 29810
+- ✅ PRE_ADOPT_REQUEST (type=2) vom Controller empfangen
+- ✅ Controller-IP aus UDP-Quelle extrahiert (`192.168.178.243`)
+- ✅ `destination_id` (32 Hex-Chars) aus `header.dest` extrahiert
+
+**Adoption-Handshake (10 Schritte):**
+- ✅ PRE_CONNECT_INFO (type=3) → PRE_CONNECT_INFO_RESPONSE (type=4)
+- ✅ DEVICE_VERIFY_INFO (type=5) → DEVICE_VERIFY_RESPONSE (type=6)
+- ✅ SYSTEM_VERIFY_RESULT (type=7) → VERIFY_RESULT_ACK (type=8)
+- ✅ DEVICE_NEGOTIATION (type=9) → SYSTEM_NEGOTIATION (type=10)
+- ✅ INIT_SYNC_RESULT (type=11) → INIT_SYNC_RESULT_ACK (type=12)
+
+**Managed Session:**
+- ✅ TLS-Verbindung offen gehalten
+- ✅ Periodic INFORM_REQUEST (type=256) alle 60s gesendet
+- ✅ RESPONSE-Erkennung (SET type=257, FORGET type=258)
+
+### Geänderte Dateien
+
+| Datei | Änderung |
+|-------|----------|
+| `frame_transport.hpp` | `ReceiveResult` um `source_ip` + `source_port` erweitert |
+| `udp_discovery.hpp` | `receive_with_source()` deklariert |
+| `udp_discovery.cpp` | `receive_with_source()` implementiert (`recvfrom` + `inet_ntop`) |
+| `tls_client.cpp` | Frame rekonstruiert (4-Byte-Header + Payload) |
+| `tls_client.cpp` | Debug-Output bei Frame-Decode-Fehler |
+| `hash.cpp` | `calculate_md5_mode_auth` → 2x SHA256 + 1x MD5 (uppercase hex) |
+| `main.cpp` | Controller-IP aus UDP-Quelle, `controller_id` aus `destination_id` |
+| `main.cpp` | INFORM-Loop nach Adoption (periodic INFORM_REQUEST, SET/FORGET) |
+
+### Offene Arbeiten
+
+| # | Aufgabe | Priorität | Status |
+|---|---------|-----------|--------|
+| 1 | Controller-Zulassung in Omada-UI | Hoch | ✅ Durchgeführt — Gerät im "Provisioning"-Status |
+| 2 | wland_ctl-Telemetrie in INFORM_REQUEST | Mittel | 🔧 INFORM_REQUEST mit statischen deviceInfo, kein wland_ctl |
+| 3 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
+| 4 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
+| 5 | Session-State Persistence (Re-Adoption nach reboot) | Niedrig | 🔧 Session-Repository-Stubs existieren |
+
+### Abgeschlossene Arbeiten
+
+| # | Aufgabe | Datum |
+|---|---------|-------|
+| 1 | Konzept-Erstellung + Referenz-Analyse | ✅ |
+| 2 | SSH-Reconnaissance auf 1200AX (wland_ctl, /proc/net/arp) | ✅ |
+| 3 | AVM Platform Adapter (wland_ctl Parser) | ✅ |
+| 4 | ECSP V2 Frame-Codec + JSON-Building | ✅ |
+| 5 | Discovery-Broadcast (UDP, Port 29810) | ✅ |
+| 6 | Discovery-Payload exakt (isFactory, mainMac, timestamp, dest) | ✅ |
+| 7 | JSON-Struktur-Bug in build_message_json() | ✅ |
+| 8 | Device IP Auto-Erkennung (getsockname) | ✅ |
+| 9 | ARM Cross-Compilation (statisch, EABI5) | ✅ |
+| 10 | OpenSSL 3.5.10 hard-float Build | ✅ |
+| 11 | TLS-Client für Adoption (TlsFrameTransport) | ✅ |
+| 12 | Adoption-Handshake (run_v2_initial_sync, 10 Schritte) | ✅ |
+| 13 | UDP-Socket an Port 29810 binden | ✅ |
+| 14 | Deployment auf 1200AX + Discovery-Loop läuft | ✅ |
+| 15 | Controller-IP aus UDP-Quelle extrahieren (source_ip) | ✅ |
+| 16 | controller_id aus destination_id (PRE_ADOPT) | ✅ |
+| 17 | TLS Frame-Decode Fix (4-Byte-Header rekonstruieren) | ✅ |
+| 18 | calculate_md5_mode_auth → SHA256(SHA256(username+MD5(password))+random_key) | ✅ |
+| 19 | Adoption erfolgreich (Controller antwortet, Handshake durchlaufen) | ✅ |
+| 20 | INFORM-Loop: periodic INFORM_REQUEST alle 60s + SET/FORGET-Erkennung | ✅ |

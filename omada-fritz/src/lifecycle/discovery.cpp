@@ -1,5 +1,7 @@
 #include "openomada/lifecycle/discovery.hpp"
 
+#include <iostream>
+
 #include "openomada/protocol/ecsp_builders.hpp"
 #include "openomada/protocol/json.hpp"
 #include "openomada/protocol/message_type.hpp"
@@ -36,10 +38,13 @@ PreAdoptRequest parse_pre_adopt_request(
     const auto& header = protocol::object_member(document.get(), "header");
     auto learned_dest = protocol::json_string(protocol::object_member(header, "dest"));
     if (learned_dest.has_value() && !learned_dest->empty()) {
-        if (learned_dest->size() == 24) {
+        std::cerr << "DEBUG: learned_dest=" << *learned_dest << " size=" << learned_dest->size() << std::endl;
+        if (learned_dest->size() == 32) {
             result.destination_id = *learned_dest;
+            std::cerr << "DEBUG: destination_id set to " << result.destination_id << std::endl;
         } else if (result.controller_id.empty()) {
             result.controller_id = *learned_dest;
+            std::cerr << "DEBUG: controller_id set to " << result.controller_id << std::endl;
         }
     }
 

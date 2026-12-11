@@ -3,10 +3,13 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
+#include <sstream>
 
 #include "openomada/application/settings.hpp"
 #include "openomada/domain/device_profile.hpp"
+#include "openomada/lifecycle/adoption.hpp"
 #include "openomada/lifecycle/discovery.hpp"
+#include "openomada/transport/tls_client.hpp"
 #include "openomada/transport/udp_discovery.hpp"
 
 static std::atomic<bool> g_shutdown{false};
@@ -71,6 +74,7 @@ int main(int argc, char** argv) {
         openomada::transport::UdpDiscoveryTransport udp;
         openomada::transport::UdpDiscoveryOptions udp_opts;
         udp_opts.local_ip = settings.device_ip;
+        udp_opts.local_port = 29810;  // ECSP Discovery-Port — Controller sendet PRE_ADOPT hierhin
         udp_opts.timeout_seconds = 1;
         auto status = udp.open(udp_opts);
         if (!status.ok) {
@@ -81,6 +85,10 @@ int main(int argc, char** argv) {
         // Send discovery broadcasts to subnet broadcast address
         openomada::transport::UdpEndpoint endpoint{"192.168.178.255", 29810};
         std::uint32_t seq = 1;
+        std::string controller_id;
+        std::string controller_host;  // IP aus UDP-Quelle
+        std::uint16_t adopt_port = 29814;
+        bool adopted = false;
 
         std::cout << "Discovery loop started (Ctrl+C to stop)." << std::endl;
 
@@ -94,21 +102,34 @@ int main(int argc, char** argv) {
             if (!send_status.ok) {
                 std::cerr << "Send error: " << send_status.error << std::endl;
             } else {
-                // Try to receive PRE_ADOPT_REQUEST
-                auto result = udp.receive_payload();
+                // Try to receive PRE_ADOPT_REQUEST (mit Quelle)
+                auto result = udp.receive_with_source();
                 if (result.ok && !result.payload.empty()) {
-                    std::cout << "Received response (" << result.payload.size() << " bytes):" << std::endl;
+                    std::cout << "Received response (" << result.payload.size() << " bytes) from "
+                              << result.source_ip << ":" << result.source_port << std::endl;
                     std::cout << result.payload << std::endl;
 
                     auto pre_adopt = openomada::lifecycle::parse_pre_adopt_request(
                         result.payload, settings.controller_id, 29814
                     );
-                    if (pre_adopt.ok) {
+                    if (pre_adopt.ok && pre_adopt.is_pre_adopt) {
                         std::cout << "Pre-adopt: port=" << pre_adopt.adopt_port
                                   << " controller_id=" << pre_adopt.controller_id
                                   << " dest=" << pre_adopt.destination_id << std::endl;
-                        // Discovery-Loop weiterlaufen lassen
-                        // Adoption kann separat gestartet werden
+                        // Controller-IP aus dem UDP-Paket extrahieren
+                        if (!result.source_ip.empty()) {
+                            controller_host = result.source_ip;
+                            std::cout << "Controller IP: " << controller_host << std::endl;
+                        }
+                        adopt_port = pre_adopt.adopt_port;
+                        // dest-ID (32 Hex-Chars) als controller_id verwenden
+                        if (!pre_adopt.destination_id.empty()) {
+                            controller_id = pre_adopt.destination_id;
+                        }
+                        // Discovery-Loop beenden — Adoption starten
+                        break;
+                    } else if (pre_adopt.ok) {
+                        std::cout << "Ignored non-PRE_ADOPT response" << std::endl;
                     }
                 } else if (result.timeout) {
                     // Normal: kein Response, weiter im Loop
@@ -121,7 +142,104 @@ int main(int argc, char** argv) {
             std::this_thread::sleep_for(std::chrono::seconds(2));
         }
 
-        std::cout << "Shutting down." << std::endl;
+        // Wenn wir einen PRE_ADOPT_REQUEST erhalten haben, jetzt adoptieren
+        if (!controller_host.empty() && !adopted) {
+            std::cout << "Connecting to controller " << controller_host
+                      << ":" << adopt_port << " for adoption..." << std::endl;
+
+            // TLS-Verbindung zum Management-Port aufbauen
+            openomada::transport::TlsFrameTransport tls;
+            auto connect_status = tls.connect(controller_host, adopt_port, 15, false);
+            if (!connect_status.ok) {
+                std::cerr << "Failed to connect to management port: "
+                          << connect_status.error << std::endl;
+                return 1;
+            }
+            std::cout << "TLS connection established." << std::endl;
+
+            // Adoption-Handshake starten
+            openomada::lifecycle::AdoptionOptions adopt_opts;
+            auto adoption_result = openomada::lifecycle::run_v2_initial_sync(
+                tls, settings, profile, controller_id, adopt_opts
+            );
+
+            if (adoption_result.ok && adoption_result.initial_sync_complete) {
+                std::cout << "Adoption erfolgreich! Controller-ID: "
+                          << adoption_result.controller_id
+                          << ", Username: " << adoption_result.username
+                          << std::endl;
+                adopted = true;
+
+                // Managed session: periodic INFORM_REQUEST + handle SET/FORGET
+                std::uint32_t inform_seq = adoption_result.last_seq + 1;
+                auto started_at = std::chrono::steady_clock::now();
+                std::cout << "Entering managed session loop." << std::endl;
+
+                while (!g_shutdown) {
+                    std::this_thread::sleep_for(std::chrono::seconds(60));
+                    if (g_shutdown) break;
+
+                    // Uptime berechnen
+                    auto now = std::chrono::steady_clock::now();
+                    std::uint64_t uptime_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - started_at).count();
+                    std::uint64_t uptime_sec = uptime_ms / 1000;
+
+                    // INFORM_REQUEST body bauen
+                    std::string body = "{\"needReply\":true,\"deviceInfo\":";
+                    body += profile.inform_device_info_json(uptime_sec);
+                    body += ",\"lanInfo\":{\"rate\":\"1000\",\"duplex\":1,\"port\":\"eth0\"}}";
+
+                    // ECSP header
+                    std::string header = "{\"seq\":" + std::to_string(inform_seq)
+                        + ",\"version\":\"" + settings.ecsp_version + "\""
+                        + ",\"verCap\":" + std::to_string(settings.ecsp_ver_cap)
+                        + ",\"device\":\"ap\""
+                        + ",\"mac\":\"" + settings.mac.value() + "\""
+                        + ",\"type\":256"  // InformRequest
+                        + ",\"error\":0"
+                        + ",\"dest\":\"" + controller_id + "\""
+                        + "}";
+
+                    std::string inform_msg = "{\"header\":" + header + ",\"body\":" + body + "}";
+                    std::cout << "Sending INFORM_REQUEST seq=" << inform_seq << " uptime=" << uptime_sec << "s" << std::endl;
+
+                    auto inform_status = tls.send_payload(inform_msg);
+                    if (!inform_status.ok) {
+                        std::cerr << "INFORM send error: " << inform_status.error << std::endl;
+                        break;
+                    }
+
+                    // Auf RESPONSE warten (SET, FORGET, etc.)
+                    auto resp = tls.receive_payload();
+                    if (resp.ok && !resp.payload.empty()) {
+                        std::cout << "Received response: " << resp.payload << std::endl;
+                        // Simple response handling: check for SET/FORGET
+                        if (resp.payload.find("\"type\":257") != std::string::npos) {
+                            std::cout << "Received SET message (type=257)" << std::endl;
+                        } else if (resp.payload.find("\"type\":258") != std::string::npos) {
+                            std::cout << "Received FORGET message (type=258)" << std::endl;
+                        }
+                    } else if (resp.timeout) {
+                        std::cout << "INFORM sent, no response." << std::endl;
+                    } else {
+                        std::cerr << "INFORM response error: " << resp.error << std::endl;
+                        break;
+                    }
+
+                    ++inform_seq;
+                }
+
+                std::cout << "Managed session loop ended." << std::endl;
+            } else {
+                std::cerr << "Adoption fehlgeschlagen: "
+                          << openomada::lifecycle::to_string(adoption_result.error)
+                          << " (" << adoption_result.detail << ")" << std::endl;
+                return 1;
+            }
+
+            tls.close();
+        }
+
         udp.close();
     } else {
         usage(argv[0]);

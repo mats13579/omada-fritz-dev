@@ -216,4 +216,40 @@ ReceiveResult UdpDiscoveryTransport::receive_payload() {
     return result;
 }
 
+ReceiveResult UdpDiscoveryTransport::receive_with_source() {
+    ReceiveResult result;
+    if (!socket_.valid()) {
+        result.error = "UDP discovery socket is not open";
+        return result;
+    }
+    std::array<std::uint8_t, 65535> buffer{};
+    sockaddr_in src_addr{};
+    socklen_t src_len = sizeof(src_addr);
+    const ssize_t rc = recvfrom(socket_.get(), buffer.data(), buffer.size(), 0,
+                                 reinterpret_cast<sockaddr*>(&src_addr), &src_len);
+    if (rc < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            result.timeout = true;
+            result.error = "UDP receive timeout";
+        } else {
+            result.error = std::strerror(errno);
+        }
+        return result;
+    }
+    // Quelle extrahieren
+    char ip_str[INET_ADDRSTRLEN];
+    if (inet_ntop(AF_INET, &src_addr.sin_addr, ip_str, sizeof(ip_str)) != nullptr) {
+        result.source_ip = ip_str;
+    }
+    result.source_port = ntohs(src_addr.sin_port);
+    auto decoded = protocol::decode_frame(buffer.data(), static_cast<std::size_t>(rc), protocol::kMaxDiscoveryPayload);
+    if (!decoded.ok()) {
+        result.error = "ECSP UDP frame decode failed";
+        return result;
+    }
+    result.ok = true;
+    result.payload = std::move(decoded.payload);
+    return result;
+}
+
 } // namespace openomada::transport

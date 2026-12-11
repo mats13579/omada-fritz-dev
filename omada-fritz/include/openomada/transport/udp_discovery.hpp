@@ -25,6 +25,7 @@ public:
     TransportStatus open(const UdpDiscoveryOptions& options);
     TransportStatus send_payload_to(const UdpEndpoint& endpoint, std::string_view payload);
     ReceiveResult receive_payload();
+    ReceiveResult receive_with_source();
     void close() noexcept { socket_.reset(); }
 
 private:
