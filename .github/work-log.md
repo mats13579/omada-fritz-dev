@@ -1,2 +1,273 @@
-1. Initial project restructuring and README update
-2. Git remote configuration update
+# Work Log: Omada ECSP Agent für FRITZ!Box 1200 AX
+
+## 1. Konzept-Erstellung und Referenz-Analyse
+
+Ziel: Konzept für Omada ECSP Device Agent auf FRITZ!Box 1200 AX (HW268) erstellen.
+
+### Untersuchte Referenz-Implementierungen
+
+- **open-omada-device-agent** (Python, main branch, commit def9cadf44)
+  - Vollständiger ECSP V2 Device Agent
+  - Bounded Contexts: Device, Lifecycle, Wireless, Networking, Clients, Portal
+  - OpenWrt Platform Adapter mit UCI, ubus, hostapd, openNDS
+  - Protokoll: Discovery, Adoption, Auth, Negotiation, INFORM, SET, FORGET
+
+- **omada-device-agent-cpp** (C++17, main branch, commit 1975c606ad)
+  - Native Port des Python Agent
+  - CMake Buildsystem, OpenSSL + json-c Dependencies
+  - Gleiche Architektur wie Python, aber platform-independent core
+  - OpenWrt Platform Adapter identisch zur Python-Implementierung
+  - Größe: ~307 KB Binary, ~7.4 MB RSS
+
+### Domain-Model analysiert
+
+Aus `WirelessClientState` (referenced/open-omada-device-agent):
+- `rssi` (dBm), `snr` (dB) — Signalqualität
+- `rx_rate` / `tx_rate` (Mbps) — Aktuelle Assoziationsrate
+- `rx_bytes` / `tx_bytes` — Gesamt-Datenvolumen
+- `rx_packets` / `tx_packets` — Paket-Zähler
+- `association_time` — Verbindungszeitpunkt
+- `ipv4`, `ipv6`, `hostname`, `ssid`, `radio`, `vlan_id`
+
+Aus `LanObservation`:
+- `rate` (Mbps), `duplex`, `port` — Uplink-Port (nicht Switch-Port-Ebene!)
+
+**Lücke**: Der OpenWrt-Adapter meldet nur einen Uplink-Port. Switch-Port-Erkennung
+(LAN1-LAN4) ist nicht implementiert — muss für AVM neu entwickelt werden.
+
+### Erkenntnis: Referenz-Code ist OpenWrt-tight-coupled
+
+Die Referenz-Implementierungen sind stark an OpenWrt gebunden:
+- `src/openwrt/uci.cpp` — WLAN/Radio/VLAN-Konfiguration via UCI
+- `src/openwrt/telemetry.cpp` — Client-Telemetrie via ubus/hostapd
+- `src/openwrt/opennds.cpp` — Captive Portal via openNDS
+- `src/openwrt/inform_provider.cpp` — INFORM-Generierung mit OpenWrt-Daten
+
+AVM FRITZ!OS hat **keine** UCI, **keinen** ubus, **keinen** openNDS. Ein neuer Platform Adapter für AVM muss geschrieben werden.
+
+### Konzept-Dokument
+
+- `.github/konzept-omada-fritz.md` erstellt
+- Enthält: Architektur-Vorschlag, Anforderungen pro Phase, Teststrategie, Risiken
+- 4 Phasen definiert:
+  1. Verbindung zum Controller (Discovery + Adoption)
+  2. WLAN/LAN Statistiken (mit RSSI, SNR, Datenrate, Switch-Port-Erkennung)
+  3. WLAN/LAN Konfiguration
+  4. VLAN-Management
+
+### SSH-Zugriff wird benötigt
+
+Für die Reconnaissance-Phase auf der 1200AX:
+- Welche Wireless-Binarys existieren? (hostapd?)
+- Wo liegt WLAN-Konfiguration?
+- Welche Files enthalten Client-Daten?
+- Gibt es eine Kommandozeilen-API für WLAN-Änderungen?
+- Switch-Port-Erkennung (Marvell Switch-Chip)?
+
+### Nächste Schritte
+
+1. SSH auf 1200AX: Reconnaissance der AVM Firmware
+2. Device Profile für 1200AX erstellen
+3. ECSP Basis (platform-independent) implementieren
+4. AVM Platform Adapter prototypisch
+
+## 2. Konzept-Ergänzung: Signalqualität, Datenrate, LAN-Port-Erkennung
+
+Der Benutzer hat ergänzt:
+- **Signalqualität (RSSI)** und **SNR** müssen pro Client gemeldet werden
+- **Datenrate (rx_rate/tx_rate)** muss pro Client gemeldet werden
+- **LAN-Port-Erkennung** (welches Gerät an welchem LAN-Port) muss implementiert werden
+
+## 3. SSH-Reconnaissance auf der 1200AX (192.168.178.9)
+
+**Zugang:** SSH root@192.168.178.9 / Passwort: Freetz-ng
+
+### Kernel und Plattform
+- Linux 5.4.213, armv7l (Marvell ARM Cortex-A7)
+- FRITZ!Repeater 1200 AX (HW268), FRITZ!OS 8.25
+- Kein UCI, kein hostapd, kein swconfig, kein iw, kein ip
+
+### AVM proprietäre Wireless-API: wland_ctl
+
+**wland_ctl** ist der zentrale Wireless-Daemon-Control-Interface auf AVM Firmware.
+Build: May 13 2026 05:23:48, Version 257
+
+#### Befehle und Daten:
+
+| Befehl | Daten |
+|---|---|
+| `--cfg-get-roles` | Alle WLAN-Rollen (Role_301-308): AP_HOME, AP_GUEST, REPEATER, AP_GUEST_OWE |
+| `--cfg-get-role-config <id>` | SSID, security, channel, band, wlan_mode, channel_width, power_level, features, mac |
+| `--cfg-get-role-state <id>` | max_tx/rx_rate, mimo_streams, channel_info, medium_channel_load |
+| `--get-stations <id>` | Clients: MAC, signal_rssi, signal_quality, rate_tx/rate_rx (current & max), streams |
+| `--env-get-radio-load <id>` | global_usage, own_tx_usage |
+| `--get-disconnected-stations` | Getrennte Clients |
+| `--remove-station <mac>` | Client trennen |
+
+#### Konkrete Daten (1200AX):
+
+**Role_301 (2.4 GHz AP_HOME, ath0):**
+- SSID: "WLAN1", security: WPA2PSK, wlan_mode: [11G 11N 11AX]
+- channel_width: 40 MHz, channel: 11 (2462 MHz)
+- max_tx_rate: 286 MBit/s, max_rx_rate: 286 MBit/s
+- mimo_streams: tx: 2, rx: 2
+- medium_channel_load: 34%
+
+**Role_302 (5 GHz AP_HOME, ath1):**
+- SSID: "WLAN2", security: WPA2_WPA3, wlan_mode: [11A 11N 11AC 11AX]
+- channel_width: 160 MHz, channel: 48 (5240 MHz)
+- max_tx_rate: 1201 MBit/s, max_rx_rate: 1201 MBit/s
+- mimo_streams: tx: 2, rx: 2
+- medium_channel_load: 2%
+
+**Client (C8:D7:78:9A:61:3F) auf Role_301:**
+- mode: [11B 11G 11N], security: WPA2PSK, state: CONNECTED
+- signal_rssi: -61 dBm, signal_quality: 73
+- rate_tx_current: 1000 kbps (1 Mbps), rate_rx_current: 65000 kbps (65 Mbps)
+- rate_tx_max: 72200 kbps (72.2 Mbps), rate_rx_max: 72200 kbps (72.2 Mbps)
+- streams_tx: 1, streams_rx: 1
+
+### Netzwerk-Interfaces
+- `eth0`: WAN-Port (down — Wireless-Upstream)
+- `lan`: Bridge mit ath0, ath1, eth0, upstream
+- `upstream`: Verbindung zum Upstream-Router
+- `ath0`: 2.4 GHz AP Interface
+- `ath1`: 5 GHz AP Interface
+- `guest`, `hotspot`: Guest/Hotspot Bridges
+
+### Client-Erkennung
+- **/proc/net/arp**: IP-to-MAC-Mapping (4 Clients aktuell)
+- **Kein dnsmasq** — der Repeater ist kein DHCP-Server
+- **Kein DHCP-leases-File** — DHCP wird vom Upstream-Router bereitgestellt
+
+### LAN-Port-Erkennung
+- **FRITZ!Repeater 1200 AX hat KEINE LAN-Ports**
+- LAN-Port-Erkennung gilt nur für Router (7530AX)
+- Der Repeater hat nur Wireless-Clients und einen WAN-Port
+
+### Freetz-Build Status
+
+Der Freetz-Build war bereits abgeschlossen und wurde während der Reconnaissance genutzt.
+
+## 4. Implementierungsstatus
+
+### Kompiliertes Projekt (`./omada-fritz/`)
+
+- CMakeLists.txt mit ARM Cross-Compiler (arm-linux-gnueabihf-g++-13)
+- Statische Linking für embedded target (kein dynamischer Linker auf 1200AX)
+- Device Profile: FRITZ!Repeater 1200 AX (HW268)
+- AVM Platform Adapter mit wland_ctl Parser
+
+### Testergebnisse
+
+**Parser-Tests (Dev-Machine, x86_64):**
+- ✅ Stations Parser: 1 Client korrekt geparsed (MAC, RSSI, Signal Quality, Rates, Streams)
+- ✅ Role State Parser: 2.4 GHz und 5 GHz korrekt geparsed (Band, Channel, Width, Rate, MIMO, Load)
+- ✅ ARP Parser: 5 Einträge korrekt geparsed
+
+**Live-Test (1200AX, ARM):**
+- ✅ Binary läuft auf 1200AX (statisch gelinkt, 1.6 MB)
+- ✅ wland_ctl --get-stations: Client mit RSSI (-65 dBm), Quality (65), RX/TX Rates
+- ✅ wland_ctl --cfg-get-roles: Rollen geparst
+- ✅ /proc/net/arp: 6 ARP-Einträge geparst
+- ✅ Binary installiert unter `/var/bin/omada-fritz-agent`
+
+### Nächste Schritte
+
+1. ECSP Discovery- und Adoption-Code implementieren (aus omada-device-agent-cpp)
+2. Device Account Auth (root/Freetz-ng) integrieren
+3. INFORM_REQUEST mit wland_ctl-Telemetrie
+4. Gegen Omada Controller testen
+
+## 5. Aktueller Status (Zusammenfassung)
+
+### Projektstruktur (`omada-fritz/`)
+
+**Architektur:** 4-Layer mit Platform-Adapter-Pattern
+- `protocol/` — ECSP V2 Frame-Codec, JSON-Building
+- `lifecycle/` — Discovery, Adoption, Session, Reconnect
+- `application/` — Client-State, Configuration, INFORM
+- `avm/` — FRITZ!OS Platform Adapter (wland_ctl, /proc/net/arp)
+- `crypto/` — ECSP Auth, Hash, Random
+- `transport/` — UDP Discovery, TLS Client, Sockets
+- `domain/` — MacAddress, DeviceProfile
+- `platform/` — Platform Capabilities
+- `persistence/` — Session State Repository
+- `cli/` — Main entry point
+
+**Build:**
+- CMake mit ARM Cross-Compiler (arm-linux-gnueabihf-g++-13)
+- Statisch gelinkt (1.6 MB) — kein dynamischer Linker auf 1200AX
+- Header stubs für alle Module (Fremdbibliotheken noch nicht integriert)
+
+### Getestete Parser (mit echten Device-Daten)
+
+| Parser | Status | Geprüft |
+|---|---|---|
+| Stations (`--get-stations`) | ✅ | MAC, RSSI, Signal Quality, RX/TX Rates, Streams |
+| Role State (`--cfg-get-role-state`) | ✅ | Band, Channel, Width, Max Rate, MIMO, Load |
+| ARP (`/proc/net/arp`) | ✅ | 6 Einträge korrekt geparst |
+| Roles (`--cfg-get-roles`) | ⚠️ | 8 Rollen + Enabled-State ✓, Felder (name/band/state/bssid) noch leer |
+
+### Live auf 1200AX
+
+- ✅ Binary `/var/bin/omada-fritz-agent` läuft (statisch gelinkt)
+- ✅ `wland_ctl`-Parser liest real-time Daten vom Gerät
+- ✅ Binary gibt Version aus: `omada-fritz-agent 0.1.0`
+
+### Offene Probleme
+
+1. **Roles-Parser**: Feldextraktion (name, band, state, bssid, if_name) funktioniert nicht.
+   - Root Cause: `extract_colon` findet Feldwerte in den geparsten Zeilen nicht
+   - Die stripped lines haben korrektes Format, aber `extract_colon` gibt `false` zurück
+   - Muss weiter debuggt werden
+
+### Nächste Schritte (priorisiert)
+
+1. **Roles-Parser fixen** — Feldextraktion debuggen und reparieren
+2. **ECSP Discovery implementieren** — UDP-Broadcast auf Port 29810 ✅ DONE
+3. **ECSP Adoption implementieren** — Device Account Auth + Certificate Exchange
+4. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP in ECSP-Format
+5. **Gegen Omada Controller testen** — Integrationstest mit echtem Controller
+6. **Omada-UI für Statistiken** — Webinterface für Clients, RSSI, Datenraten
+
+## 6. ECSP Discovery Implementierung (Stand)
+
+### Implementierte Schichten
+
+| Schicht | Status | Beschreibung |
+|---|---|---|
+| `frame_codec` | ✅ | 4-Byte-Längenvorfixierung (ECSP Frame) |
+| `message_type` | ✅ | MessageType Enum (Discovery=1, PreAdoptRequest=2, etc.) |
+| `json` | ✅ | json-c Wrapper (Parse, Member-Access, Header-Extraktion) |
+| `ecsp_message` | ✅ | EcspHeader Struct + build_message_json |
+| `ecsp_builders` | ✅ | build_discovery_json, build_preconnect_json, etc. |
+| `socket` | ✅ | SocketFd RAII + set_socket_timeout |
+| `udp_discovery` | ✅ | UdpDiscoveryTransport (send/receive) |
+| `discovery` | ✅ | send_discovery_once, parse_pre_adopt_request |
+| `device_profile` | ✅ | AccessPointProfile mit JSON-Generierung |
+| `main.cpp` | ✅ | CLI mit Discovery-Logik |
+
+### Kompilierung
+
+- Build erfolgreich (x86_64, GCC 14.2, json-c 0.18)
+- Binary: `./build/omada-fritz-agent`
+- Statische Linking für ARM (1200AX) muss noch getestet werden
+
+### Discovery-Test
+
+- Discovery-Broadcasts werden erfolgreich gesendet
+- Controller auf `192.168.178.243:8043` (Omada Controller 6.x) gefunden
+- **Problem**: Controller antwortet nicht auf UDP Discovery (Port 29810)
+- Mögliche Ursachen:
+  - Controller filtert UDP-Broadcasts
+  - Controller ist auf einem anderen VLAN/Subnet
+  - Discovery-Message-Format muss angepasst werden
+  - Controller benötigt erst eine HTTP-Authentifizierung
+
+### Nächste Schritte
+
+1. **Controller-Netzwerk prüfen** — Ist der Controller im selben Subnet wie die 1200AX?
+2. **Discovery-Format validieren** — Referenz-Implementierung mit Wireshark analysieren
+3. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, etc.
+4. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP

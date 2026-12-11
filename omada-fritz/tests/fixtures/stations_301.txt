@@ -1,0 +1,27 @@
+[2519.440] wland_ctl[2024]: [INFO ] main():673: Build = May 13 2026 05:23:48, type = <not set>
+[2519.444] wland_ctl[2024]: [INFO ] _wland_hello_response_cb():496: Hello response, status: 0, version: 257
+[2519.449] wland_ctl[2024]: [INFO ] wld_ctl_get_stations_cb():46: Client list:
+Client [C8:D7:78:9A:61:3F]:
+        mode:               [ 11B 11G 11N ]
+        security:           WPA2PSK
+        state:              CONNECTED
+        primary frequency:  2462000 kHz
+        center frequency:   2462000 kHz
+        channel_width:      20 MHz
+        channel:            11
+        band:               2.4 GHz
+        rate_tx_max:        72200 kbps
+        rate_rx_max:        72200 kbps
+        rate_tx_current:    1000 kbps
+        rate_rx_current:    72200 kbps
+        streams_tx:         1
+        streams_rx:         1
+        signal_quality:     65
+        signal_rssi:        -65
+        caps_set:           [ 2GHZ 5GHZ WME LDPC RRM BTM ]
+        mld_hwaddr:         00:00:00:00:00:00
+        mlo_mode:           0
+        mlo_link_id:        -2147483648
+        mlo_link_t2lm_ul:   0b00000000
+        mlo_link_t2lm_dl:   0b00000000
+

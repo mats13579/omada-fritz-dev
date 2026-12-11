@@ -1,0 +1,12 @@
+[2520.155] wland_ctl[2028]: [INFO ] main():673: Build = May 13 2026 05:23:48, type = <not set>
+[2520.158] wland_ctl[2028]: [INFO ] _wland_hello_response_cb():496: Hello response, status: 0, version: 257
+[2520.159] wland_ctl[2028]: [INFO ] wld_ctl_config_get_role_state_cb():146: Role '302', state: 'ON_AIR'
+[2520.159] wland_ctl[2028]: [INFO ] wld_ctl_config_get_role_state_cb():147: -- Dynamic params: --
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: max_tx_rate = 1201MBit/s
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: max_rx_rate = 1201MBit/s
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: mimo_streams = tx: 2, rx: 2
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: channel_ex = lowest: 34, primary: 48, highest: 50
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: channel_width = 80 MHz
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: channel_info = primary: 5240000 kHz, center: 5210000 kHz, width: 80 MHz
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: medium channel load = 2%
+[2520.159] wland_ctl[2028]: [INFO ] dump_wlancsi_param_list():13: capabilities = 00001700

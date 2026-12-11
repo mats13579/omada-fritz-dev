@@ -1,0 +1,75 @@
+[2520.512] wland_ctl[2030]: [INFO ] main():673: Build = May 13 2026 05:23:48, type = <not set>
+[2520.514] wland_ctl[2030]: [INFO ] _wland_hello_response_cb():496: Hello response, status: 0, version: 257
+[2520.515] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():35: Roles:
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():77: Role_301 (enabled)
+        bssid:        '50:E6:36:EB:99:59'
+        if_name:      'ath0',
+        station type: 'INVALID_MIN',
+        radio band:   '2.4 GHz' (dev_name: wifi0),
+        radio_id:      101
+        opmode:       'AP_HOME',
+        state:        'ON_AIR',
+        mac:          '50:E6:36:EB:99:59'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():77: Role_302 (enabled)
+        bssid:        '50:E6:36:EB:99:5A'
+        if_name:      'ath1',
+        station type: 'INVALID_MIN',
+        radio band:   '5 GHz' (dev_name: wifi1),
+        radio_id:      111
+        opmode:       'AP_HOME',
+        state:        'ON_AIR',
+        mac:          '50:E6:36:EB:99:5A'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():77: Role_303 (enabled)
+        bssid:        'A8:29:DC:F6:39:EF'
+        if_name:      'sta2',
+        station type: 'INVALID_MIN',
+        radio band:   '2.4 GHz' (dev_name: wifi0),
+        radio_id:      101
+        opmode:       'REPEATER',
+        state:        'UPLINK_ESTABLISHED',
+        mac:          '72:E6:36:EB:99:59'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():77: Role_304 (enabled)
+        bssid:        'A8:29:DC:F6:39:F0'
+        if_name:      'sta3',
+        station type: 'INVALID_MIN',
+        radio band:   '5 GHz' (dev_name: wifi1),
+        radio_id:      111
+        opmode:       'REPEATER',
+        state:        'UPLINK_ESTABLISHED',
+        mac:          '72:E6:36:EB:99:5A'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():56: Role_305 (disabled)
+        bssid:        <Not associated>
+        if_name:      'guest4',
+        station type: 'INVALID_MIN',
+        radio band:   '2.4 GHz' (dev_name: wifi0),
+        radio_id:      101
+        opmode:       'AP_GUEST',
+        state:        'DEACTIVATED',
+        mac:          '52:E6:36:EB:99:59'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():56: Role_306 (disabled)
+        bssid:        <Not associated>
+        if_name:      'guest5',
+        station type: 'INVALID_MIN',
+        radio band:   '5 GHz' (dev_name: wifi1),
+        radio_id:      111
+        opmode:       'AP_GUEST',
+        state:        'DEACTIVATED',
+        mac:          '52:E6:36:EB:99:5A'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():56: Role_307 (enabled)
+        bssid:        <Not associated>
+        if_name:      'guest20',
+        station type: 'INVALID_MIN',
+        radio band:   '2.4 GHz' (dev_name: wifi0),
+        radio_id:      101
+        opmode:       'AP_GUEST_OWE',
+        state:        'DEACTIVATED',
+        mac:          'A2:E6:36:EB:99:59'
+[2520.516] wland_ctl[2030]: [INFO ] wld_ctl_config_get_roles_cb():56: Role_308 (enabled)
+        bssid:        <Not associated>
+        if_name:      'guest21',
+        station type: 'INVALID_MIN',
+        radio band:   '5 GHz' (dev_name: wifi1),
+        radio_id:      111
+        opmode:       'AP_GUEST_OWE',
+        state:        'DEACTIVATED',
+        mac:          'A2:E6:36:EB:99:5A'

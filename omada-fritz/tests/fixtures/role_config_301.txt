@@ -1,0 +1,35 @@
+[1450.473] wland_ctl[1871]: [INFO ] main():673: Build = May 13 2026 05:23:48, type = <not set>
+[1450.476] wland_ctl[1871]: [INFO ] _wland_hello_response_cb():496: Hello response, status: 0, version: 257
+[1450.477] wland_ctl[1871]: [INFO ] wld_ctl_config_get_role_config_cb():106: Role '301' config:
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: radio_band = 2.4 GHz
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: radio_sub_band = FULL
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: channel = 0
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: bridge_mode = 3
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: station_opmode = 1
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: power_level = 1
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: key: <secret>, (len: 17)
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_uuid = CECF37E0-BFFA-AECF-5EAC-E650EB365999
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_devicename = "FBox"
+[1450.477] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_device_password = <secret>, (len: 0)
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_cfg_methods_supported = 128
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_cfg_methods_enabled = 128
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_setup_locked_state = 1
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_setup_lock = 0
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_cfg_state = 2
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_last_cfg_error = 0
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: ssid = "WLAN1"
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: mac_list = type: WHITELIST, enabled: 0, number of entries: 0
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: timeout_active = 0
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: timeout_minutes = 30
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: force_off = 0
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: enabled = 1
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: mac = 50:E6:36:EB:99:59
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wlan_mode = [ 11G 11N 11AX ]
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: channel_width = 40 MHz
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: security = WPA2PSK
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: protected management frames = DISABLED
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: wps_enabled = 1
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: access_control_max_clients = 4294967295
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: features = [ IPTV_OPTIMIZE COEXISTENCE ]
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: autochannel_plus = 0
+[1450.478] wland_ctl[1871]: [INFO ] dump_wlancsi_param_list():13: frequency = 0
