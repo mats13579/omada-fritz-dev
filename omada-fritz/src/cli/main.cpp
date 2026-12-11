@@ -1,11 +1,19 @@
 #include <iostream>
+#include <signal.h>
 #include <thread>
 #include <chrono>
+#include <atomic>
 
 #include "openomada/application/settings.hpp"
 #include "openomada/domain/device_profile.hpp"
 #include "openomada/lifecycle/discovery.hpp"
 #include "openomada/transport/udp_discovery.hpp"
+
+static std::atomic<bool> g_shutdown{false};
+
+static void signal_handler(int /*sig*/) {
+    g_shutdown = true;
+}
 
 static void usage(const char* prog) {
     std::cerr << "Usage: " << prog
@@ -15,6 +23,9 @@ static void usage(const char* prog) {
 }
 
 int main(int argc, char** argv) {
+    signal(SIGINT, signal_handler);
+    signal(SIGTERM, signal_handler);
+
     openomada::application::AgentSettings settings;
     std::string site_id;
 
@@ -60,41 +71,48 @@ int main(int argc, char** argv) {
 
         // Send discovery broadcasts to subnet broadcast address
         openomada::transport::UdpEndpoint endpoint{"192.168.178.255", 29810};
-        for (int i = 0; i < 3; i++) {
-            std::cout << "Sending discovery broadcast " << (i + 1) << "/3..." << std::endl;
+        std::uint32_t seq = 1;
+
+        std::cout << "Discovery loop started (Ctrl+C to stop)." << std::endl;
+
+        while (!g_shutdown) {
+            std::cout << "Sending discovery broadcast (seq=" << seq << ")..." << std::endl;
             auto send_status = openomada::lifecycle::send_discovery_once(
-                udp, endpoint, settings, profile, static_cast<uint32_t>(i + 1), true
+                udp, endpoint, settings, profile, seq, true, 0
             );
+            seq++;
+
             if (!send_status.ok) {
                 std::cerr << "Send error: " << send_status.error << std::endl;
             } else {
-                std::cout << "Discovery sent successfully." << std::endl;
-            }
+                // Try to receive PRE_ADOPT_REQUEST
+                auto result = udp.receive_payload();
+                if (result.ok && !result.payload.empty()) {
+                    std::cout << "Received response (" << result.payload.size() << " bytes):" << std::endl;
+                    std::cout << result.payload << std::endl;
 
-            // Try to receive PRE_ADOPT_REQUEST
-            auto result = udp.receive_payload();
-            if (result.ok && !result.payload.empty()) {
-                std::cout << "Received response (" << result.payload.size() << " bytes):" << std::endl;
-                std::cout << result.payload << std::endl;
-
-                auto pre_adopt = openomada::lifecycle::parse_pre_adopt_request(
-                    result.payload, settings.controller_id, 29814
-                );
-                if (pre_adopt.ok) {
-                    std::cout << "Pre-adopt: port=" << pre_adopt.adopt_port
-                              << " controller_id=" << pre_adopt.controller_id
-                              << " dest=" << pre_adopt.destination_id << std::endl;
+                    auto pre_adopt = openomada::lifecycle::parse_pre_adopt_request(
+                        result.payload, settings.controller_id, 29814
+                    );
+                    if (pre_adopt.ok) {
+                        std::cout << "Pre-adopt: port=" << pre_adopt.adopt_port
+                                  << " controller_id=" << pre_adopt.controller_id
+                                  << " dest=" << pre_adopt.destination_id << std::endl;
+                        // Discovery erfolgreich — Adoption kann beginnen
+                        break;
+                    }
+                } else if (result.timeout) {
+                    // Normal: kein Response, weiter im Loop
+                } else {
+                    std::cerr << "Receive error: " << result.error << std::endl;
                 }
-                break;
-            } else if (result.timeout) {
-                std::cout << "No response (timeout)." << std::endl;
-            } else {
-                std::cerr << "Receive error: " << result.error << std::endl;
             }
 
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            // 2 Sekunden warten vor nächstem Broadcast
+            std::this_thread::sleep_for(std::chrono::seconds(2));
         }
 
+        std::cout << "Shutting down." << std::endl;
         udp.close();
     } else {
         usage(argv[0]);
