@@ -406,7 +406,7 @@ Controller antwortet trotzdem nicht.
 **Referenz-Implementierung** (`references/omada-device-agent-cpp/src/protocol/ecsp_message.cpp`):
 ```cpp
 // Zeile 54: öffnet Root + Header
-out += "{\"header\":{\"";
+out += "{\"header\":{\"\";
 // ... Header-Felder ...
 // Zeile 100: schließt NUR Header
 out += "}";
@@ -422,7 +422,7 @@ out += "}";
 **Unsere Implementierung** (vorher, `omada-fritz/src/protocol/ecsp_message.cpp`):
 ```cpp
 // Zeile 32: öffnet Root + Header
-oss << "{\"header\":{\"";
+oss << "{\"header\":{\"\";
 // ... Header-Felder ...
 // Zeile 51: schließt Header + fügt EXTRA } hinzu
 oss << "}}";
@@ -558,7 +558,7 @@ ssh root@192.168.178.9 'cat /tmp/omada.log'
 - ✅ ARM-Build erfolgreich (2.0 MB, statisch)
 - ✅ Deployment auf 1200AX erfolgreich
 - ✅ Discovery-Payload valid (6/6 Klammern)
-|- ✅ Binary läuft auf 1200AX, sendet Discovery-Brcasts
+- ✅ Binary läuft auf 1200AX, sendet Discovery-Brcasts
 
 ## 10. ECSP Adoption: TLS-Client + Discovery-Port Fix
 
@@ -708,7 +708,7 @@ for GNU/Linux 3.2.0, not stripped
 | 2 | wland_ctl-Telemetrie in INFORM_REQUEST | Mittel | 🔧 INFORM_REQUEST mit statischen deviceInfo, kein wland_ctl |
 | 3 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
 | 4 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
-| 5 | Session-State Persistence (Re-Adoption nach reboot) | Niedrig | 🔧 Session-Repository-Stubs existieren |
+| 5 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ Implementiert — s. Phase 1 |
 
 ### Abgeschlossene Arbeiten
 
@@ -734,3 +734,26 @@ for GNU/Linux 3.2.0, not stripped
 | 18 | calculate_md5_mode_auth → SHA256(SHA256(username+MD5(password))+random_key) | ✅ |
 | 19 | Adoption erfolgreich (Controller antwortet, Handshake durchlaufen) | ✅ |
 | 20 | INFORM-Loop: periodic INFORM_REQUEST alle 60s + SET/FORGET-Erkennung | ✅ |
+| 21 | Session-State Persistence (save/load/clear, atomic write, versioning) | ✅ |
+
+### Phase 1: Session-State Persistence (11.12.2026)
+
+**Implementiert:**
+- `session_state_repository.hpp` — Interface + ManagedState-Struktur (Version, MAC, Controller-Host, Controller-ID, Port, Site-ID, Username, Config-Version, Sequence-ID, Updated-At)
+- `session_state_repository.cpp` — JSON-Serialisierung, atomisches Schreiben (tmp+fsync+rename), fsync auf Parent-Dir, Berechtigungen 0700/0600
+- `main.cpp` — State wird nach erfolgreicher Adoption (INIT_SYNC_RESULT_ACK) gespeichert
+- 10 Unit-Tests: save/load valid, non-existent file, MAC mismatch, controller host mismatch, invalid JSON, wrong version, wrong MAC save, permissions, clear(), wrong controller host save
+
+**Geänderte Dateien:**
+
+| Datei | Änderung |
+|-------|----------|
+| `include/openomada/persistence/session_state_repository.hpp` | Neu — ManagedState-Struktur + Repository-Interface |
+| `src/persistence/session_state_repository.cpp` | Neu — JSON-Serialisierung, atomic write, load/validate/clear |
+| `src/cli/main.cpp` | State-Save nach Adoption integriert |
+| `CMakeLists.txt` | session_state_repository.cpp zur Core-Bibliothek hinzugefügt |
+| `tests/test_persistence.cpp` | Neu — 10 Unit-Tests |
+
+**Speicherort:** `/etc/omada-fritz/state.json`
+**Format:** JSON, version=1, 0600 Berechtigungen
+**Inhalt nach Adoption:** MAC, Controller-Host, Controller-ID, manage_port, site_id, username, config_version, sequence_id, updated_at

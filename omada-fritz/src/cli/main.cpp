@@ -9,6 +9,7 @@
 #include "openomada/domain/device_profile.hpp"
 #include "openomada/lifecycle/adoption.hpp"
 #include "openomada/lifecycle/discovery.hpp"
+#include "openomada/persistence/session_state_repository.hpp"
 #include "openomada/transport/tls_client.hpp"
 #include "openomada/transport/udp_discovery.hpp"
 
@@ -169,6 +170,31 @@ int main(int argc, char** argv) {
                           << ", Username: " << adoption_result.username
                           << std::endl;
                 adopted = true;
+
+                // State nach erfolgreicher Adoption speichern
+                openomada::persistence::JsonSessionStateRepository state_repo(
+                    "/etc/omada-fritz/state.json",
+                    settings.mac,
+                    controller_host
+                );
+                openomada::lifecycle::ManagedState state;
+                state.version = 1;
+                state.mac = settings.mac.value();
+                state.controller_host = controller_host;
+                state.controller_id = adoption_result.controller_id;
+                state.manage_port = adopt_port;
+                state.site_id = settings.site_id;
+                state.username = adoption_result.username;
+                state.config_version = adoption_result.config_version;
+                state.sequence_id = adoption_result.sequence_id;
+                state.updated_at = 0;  // Wird von std::chrono generiert
+
+                auto save_status = state_repo.save(state);
+                if (!save_status.ok) {
+                    std::cerr << "State save failed: " << save_status.error << std::endl;
+                } else {
+                    std::cout << "State saved to " << state_repo.path() << std::endl;
+                }
 
                 // Managed session: periodic INFORM_REQUEST + handle SET/FORGET
                 std::uint32_t inform_seq = adoption_result.last_seq + 1;
