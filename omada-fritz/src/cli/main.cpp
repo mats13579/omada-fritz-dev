@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
 
         // Persistierten State prüfen → bei vorhandenem State: Managed Reconnect
         openomada::persistence::JsonSessionStateRepository state_repo(
-            "/etc/omada-fritz/state.json",
+            "/var/mod/root/omada-fritz/state.json",
             settings.mac,
             {}
         );
@@ -303,8 +303,8 @@ run_discovery:
                     adopted = true;
 
                     // State nach erfolgreicher Adoption speichern
-                    openomada::persistence::JsonSessionStateRepository state_repo2(
-                        "/etc/omada-fritz/state.json",
+                    openomada::persistence::JsonSessionStateRepository state_repo(
+                        "/var/mod/root/omada-fritz/state.json",
                         settings.mac,
                         controller_host
                     );
@@ -320,11 +320,11 @@ run_discovery:
                     state.sequence_id = adoption_result.sequence_id;
                     state.updated_at = 0;  // Wird von std::chrono generiert
 
-                    auto save_status = state_repo2.save(state);
+                    auto save_status = state_repo.save(state);
                     if (!save_status.ok) {
                         std::cerr << "State save failed: " << save_status.error << std::endl;
                     } else {
-                        std::cout << "State saved to " << state_repo2.path() << std::endl;
+                        std::cout << "State saved to " << state_repo.path() << std::endl;
                     }
 
                     // Managed session: periodic INFORM_REQUEST + handle SET/FORGET
