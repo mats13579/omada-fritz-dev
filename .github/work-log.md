@@ -258,23 +258,21 @@ kein `ip`-Binary nötig, funktioniert auf embedded Linux (BusyBox).
 
 **Ergebnis:**
 - ✅ Auto-Erkennung funktioniert (WSL: `192.168.178.174`, 1200AX: `192.168.178.9`)
-- ✅ Expliziter Override via `--device-ip`
 - ✅ Discovery-Payload enthält korrekte `deviceInfo.ip`
-- ✅ Build erfolgreich (x86_64, GCC 14.2, json-c 0.18)
 - ✅ Binary `omada-fritz-agent` läuft, Discovery gesendet in ECSP-Format
 
-### Build-Strategie: Zwei getrennte Verzeichnisse
+### Build-Strategie: Reproducible, keine externen Dependencies
 
-| Verzeichnis | Zielarchitektur | Linker | json-c | Verwendung |
+| Verzeichnis | Zielarchitektur | Linker | JSON-Bibliothek | Verwendung |
 |---|---|---|---|---|
-| `build/` | ARM (32-bit) | Statisch | ARM Cross | FRITZ!Repeater 1200 AX |
-| `build-x86_64/` | x86-64 | Dynamisch | Native | Dev-Testing auf WSL |
-| `build-arm/` | ARM (32-bit) | Statisch | ARM Cross | Backup / Referenz |
+| `build/` | ARM (32-bit) | Statisch | nlohmann/json (Header-only) | FRITZ!Repeater 1200 AX |
+| `build-x86_64/` | x86-64 | Dynamisch | nlohmann/json (Header-only) | Dev-Testing auf WSL |
 
 **Wichtig:**
 - `build/` enthält das ARM-Binary für den Repeater (statisch gelinkt)
 - `build-x86_64/` enthält das native Binary für Entwicklungstests
-- ARM-Cross-Linker benötigt ARM-Version von json-c (nicht im Debian-Repo verfügbar)
+- **Keine externen Dependencies mehr** — nlohmann/json als Single-Header im Repo
+- Build funktioniert auf jedem Rechner ohne pkg-config, Cross-Compiler, json-c
 - Beide Verzeichnisse in `.gitignore`
 
 ## 6. ECSP Discovery Implementierung (Stand)
@@ -285,7 +283,7 @@ kein `ip`-Binary nötig, funktioniert auf embedded Linux (BusyBox).
 |---|---|---|
 | `frame_codec` | ✅ | 4-Byte-Längenvorfixierung (ECSP Frame) |
 | `message_type` | ✅ | MessageType Enum (Discovery=1, PreAdoptRequest=2, etc.) |
-| `json` | ✅ | json-c Wrapper (Parse, Member-Access, Header-Extraktion) |
+| `json` | ✅ | nlohmann/json Wrapper (Parse, Member-Access, Header-Extraktion) |
 | `ecsp_message` | ✅ | EcspHeader Struct + build_message_json |
 | `ecsp_builders` | ✅ | build_discovery_json, build_preconnect_json, etc. |
 | `socket` | ✅ | SocketFd RAII + set_socket_timeout |
