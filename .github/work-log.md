@@ -641,6 +641,8 @@ for GNU/Linux 3.2.0, not stripped
 | 7 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ State persistence + Managed Reconnect implementiert |
 | 8 | SET-Nachrichten vom Controller (type=4096) | Hoch | 🔧 Empfangen, aber noch nicht verarbeitet/antworten |
 | 9 | Managed Reconnect fehlgeschlagen (Controller antwortet nicht auf PRE_CONNECT_INFO rebuild=1) | Hoch | 🔧 Reconnect-Flow implementiert, aber Controller ignoriert |
+| 10 | State save failed (controller_host Check in save()) | Hoch | 🔧 save() prüft controller_host != repository.controller_host, aber repository.controller_host ist leer |
+| 11 | Managed Session Loop fehlt (INFORM + SET/FORGET) | Hoch | 🔧 InformScheduler, InformProvider, handle_managed_request aus Referenz |
 
 ## Abgeschlossene Arbeiten (Done)
 
@@ -741,6 +743,7 @@ for GNU/Linux 3.2.0, not stripped
 | 23 | State-Pfad nach /var/mod/root/omada-fritz (read-only fix) | ✅ |
 | 24 | State-Load prüft nur noch MAC (nicht Controller-Host) | ✅ |
 | 25 | Reconnect-Module (reconnect.hpp/cpp) aus Referenz, 3 Versuche, SO_REUSEADDR | ✅ |
+| 26 | InformSnapshot extra_body_members für CPU/RAM (Referenz-Design) | ✅ |
 
 ### Phase 1: Session-State Persistence + Managed Reconnect + read-only fix (11.12.2026)
 
@@ -791,3 +794,31 @@ for GNU/Linux 3.2.0, not stripped
 - `adoption_options_for_managed_state()` setzt managed_reconnect=true
 - 3 Versuche mit 1s Delay dazwischen
 - Managed Rediscovery deaktiviert (UDP-Port-Konflikt)
+
+### Nächste Schritte (Phase 1 Abschluss)
+
+**Blocker 1 — State save failed:**
+- `save()` prüft `state.controller_host != controller_host_`
+- Repository wird mit leerem `controller_host_` erstellt
+- **Fix:** `save()` soll controller_host Check entfernen — wir wollen den State-Controller-Host speichern, nicht vergleichen
+
+**Blocker 2 — Managed Session Loop fehlt:**
+- Referenz-Design: `InformScheduler` + `InformProvider` + `handle_managed_request()`
+- `InformSnapshot.extra_body_members` erlaubt custom fields (CPU/RAM)
+- `handle_managed_request()` verarbeitet SET_REQUEST → SET_RESPONSE, FORGET_REQUEST → FORGET_RESPONSE
+- **Implementierung:**
+  1. `InformScheduler` aus Referenz kopieren (periodic INFORM)
+  2. `CpuRamInformProvider` — liest `/proc/stat` (CPU) und `/proc/meminfo` (RAM)
+  3. `handle_managed_request()` aus Referenz kopieren (SET/FORGET)
+  4. `save()` Fix — controller_host Check entfernen
+  5. Main Loop: InformScheduler poll → send_inform → handle_managed_request
+
+**Inform-Content (initial):**
+- `cpu_usage`: CPU-Auslastung aus `/proc/stat` (user+system / total)
+- `memory_usage`: RAM-Belegung aus `/proc/meminfo` (MemFree, MemTotal)
+- Als `extra_body_members` im InformSnapshot
+
+**Konzept-Update:**
+- Phase 1 umfasst jetzt: Discovery + Adoption + Managed Session + State Persistence
+- INFORM mit CPU/RAM statt nur LAN-Stats (vereinfacht für FRITZ!Repeater)
+- SET/FORGET minimal implementiert (SET_RESPONSE ohne Config-Anwendung)
