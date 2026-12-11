@@ -15,6 +15,7 @@ struct UdpEndpoint {
 };
 
 struct UdpDiscoveryOptions {
+    std::string local_ip;
     std::uint16_t local_port{0};
     std::uint32_t timeout_seconds{1};
 };

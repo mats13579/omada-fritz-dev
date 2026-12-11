@@ -63,7 +63,10 @@ int main(int argc, char** argv) {
 
         // Open UDP discovery transport
         openomada::transport::UdpDiscoveryTransport udp;
-        auto status = udp.open({});
+        openomada::transport::UdpDiscoveryOptions udp_opts;
+        udp_opts.local_ip = settings.device_ip;
+        udp_opts.timeout_seconds = 1;
+        auto status = udp.open(udp_opts);
         if (!status.ok) {
             std::cerr << "Failed to open UDP socket: " << status.error << std::endl;
             return 1;

@@ -112,11 +112,25 @@ TransportStatus UdpDiscoveryTransport::open(const UdpDiscoveryOptions& options) 
     if (setsockopt(candidate.get(), SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast)) < 0) {
         return errno_failure("setsockopt(SO_BROADCAST)");
     }
+
+    // An lokale IP binden (wie nc -s <IP>)
+    if (!options.local_ip.empty()) {
+        sockaddr_in bind_addr{};
+        bind_addr.sin_family = AF_INET;
+        bind_addr.sin_port = htons(options.local_port);
+        if (inet_pton(AF_INET, options.local_ip.c_str(), &bind_addr.sin_addr) != 1) {
+            return errno_failure("inet_pton(local_ip)");
+        }
+        if (bind(candidate.get(), reinterpret_cast<sockaddr*>(&bind_addr), sizeof(bind_addr)) < 0) {
+            return errno_failure("bind(local_ip)");
+        }
+    }
+
     std::string error;
     if (!set_socket_timeout(candidate.get(), timeout_seconds_, &error)) {
         return TransportStatus::failure(error);
     }
-    if (options.local_port != 0) {
+    if (options.local_port != 0 && options.local_ip.empty()) {
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = htonl(INADDR_ANY);
