@@ -101,8 +101,8 @@ int main(int argc, char** argv) {
                         std::cout << "Pre-adopt: port=" << pre_adopt.adopt_port
                                   << " controller_id=" << pre_adopt.controller_id
                                   << " dest=" << pre_adopt.destination_id << std::endl;
-                        // Discovery erfolgreich — Adoption kann beginnen
-                        break;
+                        // Discovery-Loop weiterlaufen lassen
+                        // Adoption kann separat gestartet werden
                     }
                 } else if (result.timeout) {
                     // Normal: kein Response, weiter im Loop
