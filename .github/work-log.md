@@ -708,7 +708,7 @@ for GNU/Linux 3.2.0, not stripped
 | 2 | wland_ctl-Telemetrie in INFORM_REQUEST | Mittel | 🔧 INFORM_REQUEST mit statischen deviceInfo, kein wland_ctl |
 | 3 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
 | 4 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
-| 5 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ Implementiert — s. Phase 1 |
+| 5 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ State persistence + Managed Reconnect implementiert |
 
 ### Abgeschlossene Arbeiten
 
