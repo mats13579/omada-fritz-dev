@@ -62,7 +62,7 @@ std::string AccessPointProfile::device_info_json(bool is_factory, bool include_i
     out += "\"upTime\":0,\"cpuUti\":0,\"memUti\":0,\"wirelessLinked\":false,\"p2p\":false,\"supportBridge\":0";
     add_comma();
     out += "\"mainMac\":";
-    out += quote(settings_.mac.omada());
+    out += quote(settings_.mac.value());
     out += "}";
     return out;
 }
@@ -90,7 +90,7 @@ std::string AccessPointProfile::inform_device_info_json(std::uint64_t uptime_sec
     out += quote(std::to_string(uptime_seconds));
     out += ",\"cpuUti\":0,\"memUti\":0,\"wirelessLinked\":false,\"p2p\":false,\"supportBridge\":0";
     out += ",\"mainMac\":";
-    out += quote(settings_.mac.omada());
+    out += quote(settings_.mac.value());
     out += "}";
     return out;
 }
