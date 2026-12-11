@@ -638,7 +638,7 @@ for GNU/Linux 3.2.0, not stripped
 | 4 | INFORM_REQUEST mit wland_ctl-Telemetrie | Mittel | 🔧 Framework existiert, Payload fehlt |
 | 5 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
 | 6 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
-| 7 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ Phase 1 implementiert — s. Abschnitt "Phase 1: Session-State Persistence" |
+| 7 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ State persistence + Managed Reconnect implementiert |
 
 ## Abgeschlossene Arbeiten (Done)
 
@@ -735,13 +735,15 @@ for GNU/Linux 3.2.0, not stripped
 | 19 | Adoption erfolgreich (Controller antwortet, Handshake durchlaufen) | ✅ |
 | 20 | INFORM-Loop: periodic INFORM_REQUEST alle 60s + SET/FORGET-Erkennung | ✅ |
 | 21 | Session-State Persistence (save/load/clear, atomic write, versioning) | ✅ |
+| 22 | Managed Reconnect (State laden, isFactory=false nach Reconnect, fallback zu Discovery) | ✅ |
 
-### Phase 1: Session-State Persistence (11.12.2026)
+### Phase 1: Session-State Persistence + Managed Reconnect (11.12.2026)
 
 **Implementiert:**
 - `session_state_repository.hpp` — Interface + ManagedState-Struktur (Version, MAC, Controller-Host, Controller-ID, Port, Site-ID, Username, Config-Version, Sequence-ID, Updated-At)
 - `session_state_repository.cpp` — JSON-Serialisierung, atomisches Schreiben (tmp+fsync+rename), fsync auf Parent-Dir, Berechtigungen 0700/0600
 - `main.cpp` — State wird nach erfolgreicher Adoption (INIT_SYNC_RESULT_ACK) gespeichert
+- `main.cpp` — Beim Start: State laden → bei vorhandenem State: Managed Reconnect (`isFactory=false`, `rebuild=1`) → bei Reconnect-Fehler: fallback zu Discovery (`isFactory=true`)
 - 10 Unit-Tests: save/load valid, non-existent file, MAC mismatch, controller host mismatch, invalid JSON, wrong version, wrong MAC save, permissions, clear(), wrong controller host save
 
 **Geänderte Dateien:**
@@ -750,10 +752,15 @@ for GNU/Linux 3.2.0, not stripped
 |-------|----------|
 | `include/openomada/persistence/session_state_repository.hpp` | Neu — ManagedState-Struktur + Repository-Interface |
 | `src/persistence/session_state_repository.cpp` | Neu — JSON-Serialisierung, atomic write, load/validate/clear |
-| `src/cli/main.cpp` | State-Save nach Adoption integriert |
+| `src/cli/main.cpp` | State-Save nach Adoption + Managed Reconnect beim Start integriert |
 | `CMakeLists.txt` | session_state_repository.cpp zur Core-Bibliothek hinzugefügt |
 | `tests/test_persistence.cpp` | Neu — 10 Unit-Tests |
 
 **Speicherort:** `/etc/omada-fritz/state.json`
 **Format:** JSON, version=1, 0600 Berechtigungen
 **Inhalt nach Adoption:** MAC, Controller-Host, Controller-ID, manage_port, site_id, username, config_version, sequence_id, updated_at
+
+**Start-Verhalten:**
+- State vorhanden → Managed Reconnect (`isFactory=false`, `rebuild=1`)
+- State nicht vorhanden → Discovery (`isFactory=true`)
+- Reconnect fehlgeschlagen → fallback zu Discovery
