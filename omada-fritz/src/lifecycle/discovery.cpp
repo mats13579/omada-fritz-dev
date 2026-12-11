@@ -33,8 +33,8 @@ PreAdoptRequest parse_pre_adopt_request(
         result.seq = *seq;
     }
 
-    auto header = protocol::object_member(document.get(), "header");
-    auto learned_dest = protocol::json_string(header);
+    const auto& header = protocol::object_member(document.get(), "header");
+    auto learned_dest = protocol::json_string(protocol::object_member(header, "dest"));
     if (learned_dest.has_value() && !learned_dest->empty()) {
         if (learned_dest->size() == 24) {
             result.destination_id = *learned_dest;
