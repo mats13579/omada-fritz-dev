@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -122,8 +123,11 @@ TransportStatus UdpDiscoveryTransport::open(const UdpDiscoveryOptions& options) 
             return errno_failure("inet_pton(local_ip)");
         }
         if (bind(candidate.get(), reinterpret_cast<sockaddr*>(&bind_addr), sizeof(bind_addr)) < 0) {
-            return errno_failure("bind(local_ip)");
+            std::string err_msg("bind(local_ip) failed: ");
+            err_msg += std::strerror(errno);
+            return TransportStatus::failure(err_msg);
         }
+        std::cerr << "DEBUG: Socket bound to " << options.local_ip << ":" << options.local_port << std::endl;
     }
 
     std::string error;
@@ -166,6 +170,8 @@ TransportStatus UdpDiscoveryTransport::send_payload_to(const UdpEndpoint& endpoi
     }
 
     const std::vector<std::uint8_t> frame = protocol::encode_frame(payload);
+    std::cerr << "DEBUG: frame size=" << frame.size() << " payload_size=" << payload.size() << std::endl;
+    std::cerr << "DEBUG: payload=[" << payload << "]" << std::endl;
     bool sent = false;
     std::string last_error;
     for (addrinfo* ai = addresses; ai != nullptr; ai = ai->ai_next) {

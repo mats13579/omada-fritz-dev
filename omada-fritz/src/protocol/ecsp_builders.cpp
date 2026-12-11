@@ -51,7 +51,7 @@ std::string build_discovery_json(
 ) {
     const std::string dest = destination_id(settings);
     std::string body = "{\"deviceInfo\":";
-    body += profile.device_info_json(!managed_restart, true);
+    body += profile.device_info_json(true, true);
     body += ",\"deviceMisc\":";
     body += profile.device_misc_json();
     body += ",\"controllerSetting\":";
