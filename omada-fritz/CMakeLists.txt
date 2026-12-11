@@ -22,6 +22,7 @@ add_library(omada_fritz_core STATIC
     src/transport/tls_client.cpp
     src/lifecycle/discovery.cpp
     src/lifecycle/adoption.cpp
+    src/lifecycle/reconnect.cpp
     src/persistence/session_state_repository.cpp
     src/domain/device_profile.cpp
     src/domain/mac_address.cpp

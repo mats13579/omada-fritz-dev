@@ -108,6 +108,12 @@ TransportStatus UdpDiscoveryTransport::open(const UdpDiscoveryOptions& options) 
         return errno_failure("socket");
     }
 
+    // Allow reusing local port
+    int reuse = 1;
+    if (setsockopt(candidate.get(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0) {
+        return errno_failure("setsockopt(SO_REUSEADDR)");
+    }
+
     // Enable broadcast
     int broadcast = 1;
     if (setsockopt(candidate.get(), SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast)) < 0) {
