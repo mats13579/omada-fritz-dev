@@ -263,6 +263,20 @@ kein `ip`-Binary nötig, funktioniert auf embedded Linux (BusyBox).
 - ✅ Build erfolgreich (x86_64, GCC 14.2, json-c 0.18)
 - ✅ Binary `omada-fritz-agent` läuft, Discovery gesendet in ECSP-Format
 
+### Build-Strategie: Zwei getrennte Verzeichnisse
+
+| Verzeichnis | Zielarchitektur | Linker | json-c | Verwendung |
+|---|---|---|---|---|
+| `build/` | ARM (32-bit) | Statisch | ARM Cross | FRITZ!Repeater 1200 AX |
+| `build-x86_64/` | x86-64 | Dynamisch | Native | Dev-Testing auf WSL |
+| `build-arm/` | ARM (32-bit) | Statisch | ARM Cross | Backup / Referenz |
+
+**Wichtig:**
+- `build/` enthält das ARM-Binary für den Repeater (statisch gelinkt)
+- `build-x86_64/` enthält das native Binary für Entwicklungstests
+- ARM-Cross-Linker benötigt ARM-Version von json-c (nicht im Debian-Repo verfügbar)
+- Beide Verzeichnisse in `.gitignore`
+
 ## 6. ECSP Discovery Implementierung (Stand)
 
 ### Implementierte Schichten

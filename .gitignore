@@ -1,5 +1,7 @@
 # Build output
 /build/
+/build-x86_64/
+/build-arm/
 /out/
 /dist/
 
