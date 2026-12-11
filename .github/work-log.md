@@ -639,6 +639,7 @@ for GNU/Linux 3.2.0, not stripped
 | 5 | Roles-Parser fixen (name/band/state/bssid) | Mittel | 🔧 extract_colon findet Feldwerte nicht |
 | 6 | Omada-UI für Statistiken (Clients, RSSI, Datenraten) | Niedrig | 🔧 Webinterface-Prototyp nötig |
 | 7 | Session-State Persistence (Re-Adoption nach reboot) | Mittel | ✅ State persistence + Managed Reconnect implementiert |
+| 8 | SET-Nachrichten vom Controller (type=4096) | Hoch | 🔧 Empfangen, aber noch nicht verarbeitet/antworten |
 
 ## Abgeschlossene Arbeiten (Done)
 
@@ -736,8 +737,9 @@ for GNU/Linux 3.2.0, not stripped
 | 20 | INFORM-Loop: periodic INFORM_REQUEST alle 60s + SET/FORGET-Erkennung | ✅ |
 | 21 | Session-State Persistence (save/load/clear, atomic write, versioning) | ✅ |
 | 22 | Managed Reconnect (State laden, isFactory=false nach Reconnect, fallback zu Discovery) | ✅ |
+| 23 | State-Pfad nach /var/mod/root/omada-fritz (read-only fix) | ✅ |
 
-### Phase 1: Session-State Persistence + Managed Reconnect (11.12.2026)
+### Phase 1: Session-State Persistence + Managed Reconnect + read-only fix (11.12.2026)
 
 **Implementiert:**
 - `session_state_repository.hpp` — Interface + ManagedState-Struktur (Version, MAC, Controller-Host, Controller-ID, Port, Site-ID, Username, Config-Version, Sequence-ID, Updated-At)
@@ -756,7 +758,7 @@ for GNU/Linux 3.2.0, not stripped
 | `CMakeLists.txt` | session_state_repository.cpp zur Core-Bibliothek hinzugefügt |
 | `tests/test_persistence.cpp` | Neu — 10 Unit-Tests |
 
-**Speicherort:** `/etc/omada-fritz/state.json`
+**Speicherort:** `/var/mod/root/omada-fritz/state.json` (FRITZ!OS read-only fix)
 **Format:** JSON, version=1, 0600 Berechtigungen
 **Inhalt nach Adoption:** MAC, Controller-Host, Controller-ID, manage_port, site_id, username, config_version, sequence_id, updated_at
 
@@ -764,3 +766,7 @@ for GNU/Linux 3.2.0, not stripped
 - State vorhanden → Managed Reconnect (`isFactory=false`, `rebuild=1`)
 - State nicht vorhanden → Discovery (`isFactory=true`)
 - Reconnect fehlgeschlagen → fallback zu Discovery
+
+**FRITZ!OS read-only fix:**
+- `/etc/omada-fritz/` ist read-only auf FRITZ!OS
+- State-File nach `/var/mod/root/omada-fritz/state.json` geändert (persistent, Freetz-Overlay)
