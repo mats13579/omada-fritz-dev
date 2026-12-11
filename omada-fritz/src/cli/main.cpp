@@ -19,6 +19,8 @@ static void usage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " --mac <MAC> [--site-id <ID>]"
               << " --device-name <NAME> --model <MODEL>"
+              << " --device-username <USERNAME>"
+              << " --device-password <PASSWORD>"
               << std::endl;
 }
 
@@ -41,6 +43,10 @@ int main(int argc, char** argv) {
             settings.device_name = argv[++i];
         } else if (arg == "--model" && i + 1 < argc) {
             settings.model = argv[++i];
+        } else if (arg == "--device-username" && i + 1 < argc) {
+            settings.device_username = argv[++i];
+        } else if (arg == "--device-password" && i + 1 < argc) {
+            settings.device_password = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             usage(argv[0]);
             return 0;
