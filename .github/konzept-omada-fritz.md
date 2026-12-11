@@ -51,7 +51,8 @@ Controller (Omada Network Application)
 2. **Lifecycle Layer** (aus Referenz-Code übernehmbar)
    - State Machine: Discovering → Adopting → Managed → Reconnecting
    - Managed Reconnect, Managed Rediscovery
-   - Periodic INFORM
+   - Periodic INFORM (InformScheduler)
+   - Managed Session Loop (INFORM + SET/FORGET)
 
 3. **Configuration Domain** (aus Referenz-Code übernehmbar)
    - Typed AP config model (radio, SSID, security, VLAN)
@@ -66,23 +67,36 @@ Controller (Omada Network Application)
 
 ### Phase 1: Verbindung zum Omada Controller (Discovery + Adoption)
 
-**Was funktioniert ohne AVM-Adapter:**
-- UDP Discovery (`omada-device-agent-cpp` ist platform-unabhängig)
-- TLS Management Channel
-- PRE_ADOPT_REQUEST Handling
-- Device Account Verification (SHA-256 Auth)
-- Device/System Negotiation
-- Initial Sync
+**Implementiert:**
+- UDP Discovery (`omada-device-agent-cpp` ist platform-unabhängig) ✅
+- TLS Management Channel ✅
+- PRE_ADOPT_REQUEST Handling ✅
+- Device Account Verification (SHA-256 Auth) ✅
+- Device/System Negotiation ✅
+- Initial Sync ✅
+- Managed Reconnect (3 Versuche, 1s Delay) ✅
+- Session-State Persistence (save/load/clear, atomic write) ✅
+- Managed Session Loop (INFORM + SET/FORGET) ✅
+- InformScheduler (periodic INFORM_REQUEST alle 3s) ✅
+- CpuRamInformProvider (CPU/RAM aus /proc/stat + /proc/meminfo) ✅
+- handle_managed_request (SET_REQUEST → SET_RESPONSE, FORGET_REQUEST → FORGET_RESPONSE) ✅
 
-**Was benötigt wird:**
-- Device Profile für FRITZ!Repeater 1200 AX (HW268)
-  - MAC Adresse
-  - Model Name (wie meldet sich das Gerät beim Controller?)
-  - Firmware Version (AVM FRITZ!OS Version)
-  - Komponenten-Liste (nur was wirklich unterstützt wird)
-- Konfigurationsdatei für Agent (Controller IP, Site ID, Password)
+**State-Format:**
+- JSON, version=1, 0600 Berechtigungen
+- Speicherort: `/var/mod/root/omada-fritz/state.json` (Freetz-Overlay)
+- Inhalt: MAC, Controller-Host, Controller-ID, manage_port, site_id, username, config_version, sequence_id, updated_at
 
-**Ergebnis:** Gerät erscheint im Omada Controller als "pending adoption" und wird nach Bestätigung "managed".
+**Start-Verhalten:**
+- State vorhanden → Managed Reconnect (3 Versuche, 1s Delay) → fallback zu Discovery
+- State nicht vorhanden → Discovery (`isFactory=true`)
+- Reconnect erfolgreich → Managed Session Loop (INFORM + SET/FORGET)
+
+**Inform-Content (initial):**
+- `cpu_usage`: CPU-Auslastung aus `/proc/stat` (user+system / total)
+- `memory_usage`: RAM-Belegung aus `/proc/meminfo` (MemFree, MemTotal)
+- Als `extra_body_members` im InformSnapshot
+
+**Ergebnis:** Gerät erscheint im Omada Controller als "pending adoption" und wird nach Bestätigung "managed". Periodic INFORM mit CPU/RAM wird gesendet. SET/FORGET wird verarbeitet.
 
 ### Phase 2: WLAN und LAN Statistiken visualisieren
 

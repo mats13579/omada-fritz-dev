@@ -744,6 +744,9 @@ for GNU/Linux 3.2.0, not stripped
 | 24 | State-Load prüft nur noch MAC (nicht Controller-Host) | ✅ |
 | 25 | Reconnect-Module (reconnect.hpp/cpp) aus Referenz, 3 Versuche, SO_REUSEADDR | ✅ |
 | 26 | InformSnapshot extra_body_members für CPU/RAM (Referenz-Design) | ✅ |
+| 27 | State save Fix — controller_host Check in save() entfernt | ✅ |
+| 28 | InformScheduler + CpuRamInformProvider + handle_managed_request | ✅ |
+| 29 | Main Loop: Managed Session Loop nach Adoption + Reconnect | ✅ |
 
 ### Phase 1: Session-State Persistence + Managed Reconnect + read-only fix (11.12.2026)
 
@@ -795,30 +798,19 @@ for GNU/Linux 3.2.0, not stripped
 - 3 Versuche mit 1s Delay dazwischen
 - Managed Rediscovery deaktiviert (UDP-Port-Konflikt)
 
-### Nächste Schritte (Phase 1 Abschluss)
+### Nächste Schritte (Phase 1 abgeschlossen)
 
-**Blocker 1 — State save failed:**
-- `save()` prüft `state.controller_host != controller_host_`
-- Repository wird mit leerem `controller_host_` erstellt
-- **Fix:** `save()` soll controller_host Check entfernen — wir wollen den State-Controller-Host speichern, nicht vergleichen
+**Phase 1 abgeschlossen:**
+- Discovery + Adoption ✅
+- Managed Reconnect ✅
+- Session-State Persistence ✅
+- Managed Session Loop ✅
+- InformScheduler + CpuRamInformProvider ✅
+- handle_managed_request (SET/FORGET) ✅
 
-**Blocker 2 — Managed Session Loop fehlt:**
-- Referenz-Design: `InformScheduler` + `InformProvider` + `handle_managed_request()`
-- `InformSnapshot.extra_body_members` erlaubt custom fields (CPU/RAM)
-- `handle_managed_request()` verarbeitet SET_REQUEST → SET_RESPONSE, FORGET_REQUEST → FORGET_RESPONSE
-- **Implementierung:**
-  1. `InformScheduler` aus Referenz kopieren (periodic INFORM)
-  2. `CpuRamInformProvider` — liest `/proc/stat` (CPU) und `/proc/meminfo` (RAM)
-  3. `handle_managed_request()` aus Referenz kopieren (SET/FORGET)
-  4. `save()` Fix — controller_host Check entfernen
-  5. Main Loop: InformScheduler poll → send_inform → handle_managed_request
-
-**Inform-Content (initial):**
-- `cpu_usage`: CPU-Auslastung aus `/proc/stat` (user+system / total)
-- `memory_usage`: RAM-Belegung aus `/proc/meminfo` (MemFree, MemTotal)
-- Als `extra_body_members` im InformSnapshot
-
-**Konzept-Update:**
-- Phase 1 umfasst jetzt: Discovery + Adoption + Managed Session + State Persistence
-- INFORM mit CPU/RAM statt nur LAN-Stats (vereinfacht für FRITZ!Repeater)
-- SET/FORGET minimal implementiert (SET_RESPONSE ohne Config-Anwendung)
+**Nächste Schritte (Phase 2: WLAN/LAN Statistiken):**
+1. wland_ctl reconnaissance auf 1200AX
+2. Client-Erkennung über wland_ctl --get-stations
+3. WLAN-Radio-Statistiken über wland_ctl --cfg-get-role-state
+4. LAN-Telemetrie über /proc/net/dev
+5. INFORM mit echten WLAN/LAN-Daten statt CPU/RAM
