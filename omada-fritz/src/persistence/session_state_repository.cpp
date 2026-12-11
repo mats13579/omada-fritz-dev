@@ -302,10 +302,7 @@ LoadStateResult JsonSessionStateRepository::load() const {
     if (parsed_mac.value() != device_mac_.value()) {
         return ignored_state("managed-state belongs to another device MAC");
     }
-    if (*controller_host != controller_host_) {
-        return ignored_state("managed-state belongs to another controller host");
-    }
-    if (controller_id->empty() || *manage_port <= 0 || *manage_port > 65535) {
+    if (controller_id->empty() || !manage_port.has_value() || *manage_port <= 0 || *manage_port > 65535) {
         return ignored_state("managed-state is incomplete");
     }
 
