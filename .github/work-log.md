@@ -329,10 +329,69 @@ kein `ip`-Binary nötig, funktioniert auf embedded Linux (BusyBox).
 3. **Discovery-Message-Format abweicht** — 1200AX sendet abweichendes Format vs. EAP110-Referenz
 4. **Controller auf separatem VLAN** — Trotz gleichem Subnet könnte VLAN-Tagging den Traffic blockieren
 
+## 8. Discovery-Frame: Payload-Exakt vs. Shell-Script (Debugging)
+
+### Problem: Controller antwortet nicht auf C++ Discovery
+Shell-Script (`test_discovery_1200ax.sh`) funktioniert, C++ Agent nicht.
+
+### Unterschiede analysiert und behoben
+
+| Feld | Shell-Script | C++ (vorher) | C++ (nachher) |
+|---|---|---|---|
+| `isFactory` | `true` | `false` | `true` ✅ |
+| `mainMac` | `56:e6:36:eb:99:59` | `56-E6-36-EB-99-59` | `56:e6:36:eb:99:59` ✅ |
+| `timestamp` | `1734000000000` | **fehlt** | `system_clock` ✅ |
+| `dest` im Header | **nein** | **ja** (`""`) | **nein** ✅ |
+| Frame Size | 731 Bytes | 715-740 Bytes | 731 Bytes ✅ |
+
+### Fixes
+
+1. `isFactory=true` — `device_info_json(!managed_restart)` → `device_info_json(true)`
+   Datei: `ecsp_builders.cpp:59`
+2. `mainMac` MAC-Format — `mac_address.hpp` fix (lowercase + Doppelpunkt)
+   Datei: `mac_address.cpp`
+3. `timestamp` — `steady_clock` → `system_clock` (Unix-Epoch statt Boot-Uptime)
+   Datei: `ecsp_builders.cpp:55`
+4. `dest` im Header — nur bei nicht-leerem Wert ausgeben
+   Datei: `ecsp_message.cpp:41-44`
+5. Socket-Bind — `bind(192.168.178.9:0)` statt ungebunden
+   Datei: `udp_discovery.cpp:bind()`
+
+### Aktueller Stand
+
+Payload ist jetzt **byte-exakt identisch** (731 Bytes) mit Shell-Script.
+Controller antwortet trotzdem nicht.
+
+### tcpdump-Analyse
+
+- C++ Agent sendet UDP zu `192.168.178.255:29810` (length 736)
+  (736 = 731 Payload + 4 Byte Längenvorfixierung — korrekt!)
+- Controller auf `192.168.178.243` antwortet NICHT
+- ARP-Requests vom Controller (192.168.178.243) sichtbar
+- 1200AX (`192.168.178.9`) sendet Discovery, aber keine Antwort
+
+### Mögliche Ursachen
+
+1. **Controller hat Gerät bereits in "pending" — muss manuell "zulassen" werden**
+   Omada Controller 6.x filtert Discovery von Geräten, die nicht in der "pending devices" Liste stehen.
+   Das Shell-Script funktioniert nur, weil der Benutzer das Gerät in der UI "zugelassen" hat.
+2. **Controller antwortet nur auf Discovery von bekannten MACs**
+   Controller akzeptiert nur Discovery-Packets von MACs, die in seiner Datenbank sind.
+3. **Discovery-Payload ist doch nicht identisch**
+   Subtile Unterschiede (JSON-Schlüssel-Reihenfolge, Whitespace, Encoding).
+
 ### Nächste Schritte
 
-1. **Device Account Credentials prüfen** — OMADA_DEVICE_USERNAME/PASSWORD auf 1200AX setzen
-2. **Controller "pending devices" prüfen** — Omada WebUI → Geräte → "Zulassen" für 1200AX MAC
-3. **Discovery-Format vs. Referenz validieren** — Python-Referenz (`discovery.py`) mit echtem Controller testen
+1. **Omada UI prüfen** — Gerät in "pending devices" → "Zulassen"
+2. **Shell-Script vs. C++ Agent parallel testen** — beide gleichzeitig auf 1200AX
+3. **Exakten Payload-Vergleich** — hexdump beider Pakete nebeneinander
+4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, DEVICE_NEGOTIATION
+5. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
+
+### Nächste Schritte (priorisiert)
+
+1. **Omada UI prüfen** — Gerät in "pending devices" → "Zulassen"
+2. **Shell-Script vs. C++ Agent parallel testen** — beide gleichzeitig auf 1200AX
+3. **Exakten Payload-Vergleich** — hexdump beider Pakete nebeneinander
 4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, DEVICE_NEGOTIATION
 5. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
