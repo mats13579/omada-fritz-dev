@@ -267,7 +267,8 @@ Der Freetz-Build war bereits abgeschlossen und wurde während der Reconnaissance
 
 ### Nächste Schritte
 
-1. **Controller-Netzwerk prüfen** — Ist der Controller im selben Subnet wie die 1200AX?
-2. **Discovery-Format validieren** — Referenz-Implementierung mit Wireshark analysieren
-3. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, etc.
-4. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
+1. ✅ **Commit & Push** — `0e13f15` auf `origin/main` ✅ DONE
+2. **Controller-Netzwerk prüfen** — Ist der Controller im selben Subnet wie die 1200AX?
+3. **Discovery-Format validieren** — Referenz-Implementierung mit Wireshark analysieren
+4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, etc.
+5. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
