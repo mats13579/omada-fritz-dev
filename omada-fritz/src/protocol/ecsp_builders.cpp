@@ -1,5 +1,7 @@
 #include "openomada/protocol/ecsp_builders.hpp"
 
+#include <chrono>
+
 #include "openomada/protocol/ecsp_message.hpp"
 #include "openomada/protocol/message_type.hpp"
 
@@ -50,6 +52,9 @@ std::string build_discovery_json(
     std::uint64_t timestamp_ms
 ) {
     const std::string dest = destination_id(settings);
+    std::uint64_t ts = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()
+    ).count();
     std::string body = "{\"deviceInfo\":";
     body += profile.device_info_json(true, true);
     body += ",\"deviceMisc\":";
@@ -58,7 +63,7 @@ std::string build_discovery_json(
     body += domain::controller_setting_json(settings.controller_id, dest);
     body += "}";
     return build_message_json(
-        base_header(settings, MessageType::Discovery, seq, dest, timestamp_ms),
+        base_header(settings, MessageType::Discovery, seq, dest, ts),
         body
     );
 }
