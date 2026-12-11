@@ -31,4 +31,6 @@ private:
     std::uint32_t timeout_seconds_{1};
 };
 
+std::string detect_local_ip(const std::string& controller_host, std::string* error = nullptr);
+
 } // namespace openomada::transport

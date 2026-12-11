@@ -3,6 +3,9 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <vector>
 
 #include <arpa/inet.h>
@@ -14,6 +17,57 @@
 namespace openomada::transport {
 namespace {
 
+// Lokale IP-Adresse ermitteln, die der Kernel für eine Ziel-IP verwenden würde.
+// Funktioniert auf embedded Linux (BusyBox), ohne /proc/net/route zu parsen.
+std::string detect_local_ip_internal(const std::string& controller_host, std::string* error) {
+    // Kurzlebigen UDP-Socket öffnen
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock < 0) {
+        if (error) *error = std::string("socket(): ") + std::strerror(errno);
+        return {};
+    }
+
+    // Ziel-Adresse (Controller) auflösen
+    addrinfo hints{}, *result = nullptr;
+    hints.ai_socktype = SOCK_DGRAM;
+    hints.ai_family = AF_UNSPEC;
+    std::string port_str = "29810";
+    if (getaddrinfo(controller_host.c_str(), port_str.c_str(), &hints, &result) != 0) {
+        if (error) *error = std::string("getaddrinfo(): ") + gai_strerror(errno);
+        close(sock);
+        return {};
+    }
+
+    // Socket mit Ziel-Adresse connecten (nur UDP, keine Verbindung nötig)
+    if (connect(sock, result->ai_addr, result->ai_addrlen) < 0) {
+        if (error) *error = std::string("connect(): ") + std::strerror(errno);
+        freeaddrinfo(result);
+        close(sock);
+        return {};
+    }
+    freeaddrinfo(result);
+
+    // Lokale Adresse erfragen
+    sockaddr_in local{};
+    socklen_t addrlen = sizeof(local);
+    if (getsockname(sock, reinterpret_cast<sockaddr*>(&local), &addrlen) < 0) {
+        if (error) *error = std::string("getsockname(): ") + std::strerror(errno);
+        close(sock);
+        return {};
+    }
+
+    // IP als String extrahieren
+    char ip_str[INET_ADDRSTRLEN];
+    if (inet_ntop(AF_INET, &local.sin_addr, ip_str, sizeof(ip_str)) == nullptr) {
+        if (error) *error = "inet_ntop() failed";
+        close(sock);
+        return {};
+    }
+
+    close(sock);
+    return std::string(ip_str);
+}
+
 TransportStatus errno_failure(const char* prefix) {
     std::string error(prefix);
     error += ": ";
@@ -23,6 +77,10 @@ TransportStatus errno_failure(const char* prefix) {
 
 } // namespace
 
+std::string detect_local_ip(const std::string& controller_host, std::string* error) {
+    return detect_local_ip_internal(controller_host, error);
+}
+
 TransportStatus UdpDiscoveryTransport::open(const UdpDiscoveryOptions& options) {
     close();
     timeout_seconds_ = options.timeout_seconds;
@@ -30,6 +88,12 @@ TransportStatus UdpDiscoveryTransport::open(const UdpDiscoveryOptions& options) 
     SocketFd candidate(socket(AF_INET, SOCK_DGRAM, 0));
     if (!candidate.valid()) {
         return errno_failure("socket");
+    }
+
+    // Enable broadcast
+    int broadcast = 1;
+    if (setsockopt(candidate.get(), SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast)) < 0) {
+        return errno_failure("setsockopt(SO_BROADCAST)");
     }
     std::string error;
     if (!set_socket_timeout(candidate.get(), timeout_seconds_, &error)) {

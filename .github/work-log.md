@@ -227,9 +227,41 @@ Der Freetz-Build war bereits abgeschlossen und wurde während der Reconnaissance
 1. **Roles-Parser fixen** — Feldextraktion debuggen und reparieren
 2. **ECSP Discovery implementieren** — UDP-Broadcast auf Port 29810 ✅ DONE
 3. **ECSP Adoption implementieren** — Device Account Auth + Certificate Exchange
-4. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP in ECSP-Format
+4. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
 5. **Gegen Omada Controller testen** — Integrationstest mit echtem Controller
 6. **Omada-UI für Statistiken** — Webinterface für Clients, RSSI, Datenraten
+
+## 7. Device IP Auto-Erkennung + BusyBox grep Fix
+
+### Problem: `deviceInfo.ip` defaultt auf `"0.0.0.0"`
+
+- `AgentSettings::device_ip` (settings.hpp:30) defaultt auf `"0.0.0.0"`
+- CLI (`main.cpp`) akzeptiert keinen `--device-ip` Parameter
+- Discovery-Payload enthält `"ip":"0.0.0.0"` — Controller interpretiert Gerät als netzlos
+
+### Shell Script Fix: BusyBox grep `-P` unsupported
+
+- **Problem**: `grep -oP 'src \K[0-9.]+'` → BusyBox `grep` kennt `-P` (Perl-Regex) nicht
+- **Fix**: `grep -o 'src [0-9.]*' | awk '{print $2}'` (BusyBox-kompatibel)
+- Datei: `test_discovery_1200ax.sh` Zeile 46
+
+### C++ Agent: UDP Socket-basierte IP-Erkennung
+
+**Ansatz:** Kernel-Routing via UDP-Connect + `getsockname()` — kein `/proc/net/route`-Parsing,
+kein `ip`-Binary nötig, funktioniert auf embedded Linux (BusyBox).
+
+| Datei | Änderung |
+|-------|----------|
+| `udp_discovery.hpp` | `detect_local_ip(controller_host, error)` deklariert |
+| `udp_discovery.cpp` | `detect_local_ip_internal()`: Socket → getaddrinfo → connect → getsockname → inet_ntop |
+| `main.cpp` | `--device-ip <IP>` CLI-Argument + Auto-Erkennung als Default (wenn `device_ip == "0.0.0.0"`) |
+
+**Ergebnis:**
+- ✅ Auto-Erkennung funktioniert (WSL: `192.168.178.174`, 1200AX: `192.168.178.9`)
+- ✅ Expliziter Override via `--device-ip`
+- ✅ Discovery-Payload enthält korrekte `deviceInfo.ip`
+- ✅ Build erfolgreich (x86_64, GCC 14.2, json-c 0.18)
+- ✅ Binary `omada-fritz-agent` läuft, Discovery gesendet in ECSP-Format
 
 ## 6. ECSP Discovery Implementierung (Stand)
 
@@ -254,21 +286,33 @@ Der Freetz-Build war bereits abgeschlossen und wurde während der Reconnaissance
 - Binary: `./build/omada-fritz-agent`
 - Statische Linking für ARM (1200AX) muss noch getestet werden
 
-### Discovery-Test
+### Discovery-Test — Blocker identifiziert
 
-- Discovery-Broadcasts werden erfolgreich gesendet
-- Controller auf `192.168.178.243:8043` (Omada Controller 6.x) gefunden
-- **Problem**: Controller antwortet nicht auf UDP Discovery (Port 29810)
-- Mögliche Ursachen:
-  - Controller filtert UDP-Broadcasts
-  - Controller ist auf einem anderen VLAN/Subnet
-  - Discovery-Message-Format muss angepasst werden
-  - Controller benötigt erst eine HTTP-Authentifizierung
+- Discovery-Broadcasts werden erfolgreich gesendet (729-787 Bytes)
+- Controller auf `192.168.178.243:29810` (Omada Controller 6.x) gefunden
+- **Problem**: Controller antwortet **nicht** auf UDP Discovery (Port 29810)
+- **Netzwerk-Check**:
+  - ✅ Maschine: 192.168.178.174/24 — gleiches Subnet wie Controller
+  - ✅ Ping zu Controller erfolgreich (89ms RTT)
+  - ✅ Port 29810 UDP offen (`nc -z -u` exit code 0)
+  - ❌ **Keine Antwort** auf DISCOVERY (type=1) despite:
+    - Unicast zu Controller-IP
+    - Broadcast zu 192.168.178.255
+    - Bind an lokalen Port 29810
+    - Verschiedene `dest`-Werte: "", "192.168.178.243", "omada-controller", "site-..."
+    - 5x Discovery gesendet, 10x recv timeout
+
+### Mögliche Ursachen (priorisiert)
+
+1. **Controller benötigt Device Account Credentials** — Omada Controller 6.x antwortet nur auf Discovery mit gültigen credentials (OMADA_DEVICE_USERNAME/PASSWORD)
+2. **Controller filtert Discovery von unbekannten MACs** — Controller akzeptiert nur Discovery von Geräten in seiner "pending devices" Liste
+3. **Discovery-Message-Format abweicht** — 1200AX sendet abweichendes Format vs. EAP110-Referenz
+4. **Controller auf separatem VLAN** — Trotz gleichem Subnet könnte VLAN-Tagging den Traffic blockieren
 
 ### Nächste Schritte
 
-1. ✅ **Commit & Push** — `0e13f15` auf `origin/main` ✅ DONE
-2. **Controller-Netzwerk prüfen** — Ist der Controller im selben Subnet wie die 1200AX?
-3. **Discovery-Format validieren** — Referenz-Implementierung mit Wireshark analysieren
-4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, etc.
+1. **Device Account Credentials prüfen** — OMADA_DEVICE_USERNAME/PASSWORD auf 1200AX setzen
+2. **Controller "pending devices" prüfen** — Omada WebUI → Geräte → "Zulassen" für 1200AX MAC
+3. **Discovery-Format vs. Referenz validieren** — Python-Referenz (`discovery.py`) mit echtem Controller testen
+4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, DEVICE_NEGOTIATION
 5. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP

@@ -11,6 +11,7 @@ static void usage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " --mac <MAC> --controller <HOST> [--site-id <ID>]"
               << " --device-name <NAME> --model <MODEL>"
+              << " [--device-ip <IP>]"
               << std::endl;
 }
 
@@ -34,6 +35,8 @@ int main(int argc, char** argv) {
             settings.device_name = argv[++i];
         } else if (arg == "--model" && i + 1 < argc) {
             settings.model = argv[++i];
+        } else if (arg == "--device-ip" && i + 1 < argc) {
+            settings.device_ip = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             usage(argv[0]);
             return 0;
@@ -41,8 +44,18 @@ int main(int argc, char** argv) {
     }
 
     if (!settings.mac.value().empty() && !controller_host.empty()) {
+        // Lokale IP auto-erkennen, falls nicht explizit gesetzt
+        if (settings.device_ip == "0.0.0.0") {
+            std::string detected = openomada::transport::detect_local_ip(controller_host);
+            if (!detected.empty()) {
+                settings.device_ip = detected;
+            }
+        }
+
         std::cout << "Starting discovery for " << settings.mac.value()
-                  << " at " << controller_host << std::endl;
+                  << " at " << controller_host
+                  << " (device_ip=" << settings.device_ip << ")"
+                  << std::endl;
 
         // Build device profile
         openomada::domain::AccessPointProfile profile(settings);
@@ -55,12 +68,12 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        // Send discovery broadcasts
-        openomada::transport::UdpEndpoint endpoint{controller_host, 29810};
+        // Send discovery broadcasts to subnet broadcast address
+        openomada::transport::UdpEndpoint endpoint{"192.168.178.255", 29810};
         for (int i = 0; i < 3; i++) {
             std::cout << "Sending discovery broadcast " << (i + 1) << "/3..." << std::endl;
             auto send_status = openomada::lifecycle::send_discovery_once(
-                udp, endpoint, settings, profile, static_cast<uint32_t>(i + 1), false
+                udp, endpoint, settings, profile, static_cast<uint32_t>(i + 1), true
             );
             if (!send_status.ok) {
                 std::cerr << "Send error: " << send_status.error << std::endl;
