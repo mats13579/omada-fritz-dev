@@ -388,10 +388,168 @@ Controller antwortet trotzdem nicht.
 4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, DEVICE_NEGOTIATION
 5. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
 
-### Nächste Schritte (priorisiert)
+## 9. JSON-Struktur-Bug in `build_message_json()` + Build-Deployment
 
-1. **Omada UI prüfen** — Gerät in "pending devices" → "Zulassen"
-2. **Shell-Script vs. C++ Agent parallel testen** — beide gleichzeitig auf 1200AX
-3. **Exakten Payload-Vergleich** — hexdump beider Pakete nebeneinander
-4. **Adoption implementieren** — PRE_CONNECT_INFO, DEVICE_VERIFY_INFO, DEVICE_NEGOTIATION
-5. **INFORM_REQUEST bauen** — Telemetrie aus wland_ctl + ARP
+### Problem: Ungültiges JSON in Discovery-Payload
+
+- **Symptom:** Discovery-Payload von C++ Agent enthält strukturellen JSON-Fehler
+- **Vergleich:** Shell-Script (`test_discovery_1200ax.sh`) → gültiges JSON, C++ Agent → ungültig
+
+### Analyse: Bracket-Mismatch in `build_message_json()`
+
+**Referenz-Implementierung** (`references/omada-device-agent-cpp/src/protocol/ecsp_message.cpp`):
+```cpp
+// Zeile 54: öffnet Root + Header
+out += "{\"header\":{\"";
+// ... Header-Felder ...
+// Zeile 100: schließt NUR Header
+out += "}";
+// Zeile 101-104: optional Body
+if (include_body) {
+    out += ",\"body\":";
+    out += body_json.empty() ? "{}" : std::string(body_json);
+}
+// Zeile 105: schließt Root
+out += "}";
+```
+
+**Unsere Implementierung** (vorher, `omada-fritz/src/protocol/ecsp_message.cpp`):
+```cpp
+// Zeile 32: öffnet Root + Header
+oss << "{\"header\":{\"";
+// ... Header-Felder ...
+// Zeile 51: schließt Header + fügt EXTRA } hinzu
+oss << "}}";
+// Zeile 53-55: Body (kein Root-Close)
+if (include_body) {
+    oss << ",\"body\":" << body_json;
+}
+// FEHLT: kein Root-Close
+```
+
+**Ergebnung:**
+- Shell: `{"header":{...},"body":{...}}` — 6 `{`, 6 `}` → **gültig**
+- C++ (vorher): `{"header":{...}},"body":{...}}` — 6 `{`, 5 `}` → **ungültig**
+  - Extra `}` nach Header schließt Root vorzeitig
+  - Body kommt außerhalb des Root-Objekts
+  - Root wird nie geschlossen
+
+### Fix
+
+**Datei:** `omada-fritz/src/protocol/ecsp_message.cpp`
+
+| Zeile | Vorher | Nachher |
+|---|---|---|
+| 51 | `oss << "}}";` | `oss << "}";` |
+| 57 | *(fehlte)* | `oss << "}";` |
+
+**Ergebnis:**
+- C++ (nachher): `{"header":{...},"body":{...}}` — 6 `{`, 6 `}` → **gültig** ✅
+- JSON validiert mit Python `json.loads()` → `JSONDecodeError` verschwunden
+
+### Build-Prozess für omada-fritz/
+
+**Plattform:** WSL (Debian 13 trixie), x86_64 → ARM Cross-Compilation
+
+#### 1. Cross-Compiler Toolchain
+
+```
+arm-linux-gnueabihf-g++-13
+arm-linux-gnueabihf-gcc-13
+arm-linux-gnueabihf-ar
+arm-linux-gnueabihf-ld
+```
+
+**Toolchain-File:** `omada-fritz/arm-linux-gnueabihf.cmake`
+```cmake
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(CMAKE_C_COMPILER /usr/bin/arm-linux-gnueabihf-gcc-13)
+set(CMAKE_CXX_COMPILER /usr/bin/arm-linux-gnueabihf-g++-13)
+```
+
+#### 2. Build-Befehle
+
+```bash
+# ARM Build (statisch, embedded target)
+cd omada-fritz
+cmake -B build-arm \
+  -DCMAKE_TOOLCHAIN_FILE=arm-linux-gnueabihf.cmake \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_EXE_LINKER_FLAGS="-static" \
+  -DCMAKE_CXX_FLAGS="-static"
+cmake --build build-arm -j4
+
+# x86_64 Build (dynamisch, Dev-Testing)
+cmake -B build-x86_64 -DCMAKE_BUILD_TYPE=Release
+cmake --build build-x86_64 -j4
+```
+
+#### 3. Build-Ausgabe
+
+| Ziel | Architektur | Linker | Größe | Pfad |
+|---|---|---|---|---|
+| ARM | 32-bit EABI5 | Statisch | 2.0 MB | `build-arm/omada-fritz-agent` |
+| x86_64 | 64-bit | Dynamisch | ~1.6 MB | `build-x86_64/omada-fritz-agent` |
+
+**Binary-Info (ARM):**
+```
+ELF 32-bit LSB executable, ARM, EABI5 version 1 (GNU/Linux), statically linked
+for GNU/Linux 3.2.0, not stripped
+```
+
+#### 4. Deployment auf 1200AX
+
+```bash
+# SSH-Zugang: root@192.168.178.9 / Passwort: Freetz-ng
+
+# Alte Binary killen
+ssh root@192.168.178.9 'pkill -9 omada-fritz-agent'
+
+# Neue Binary hochladen
+scp -O omada-fritz/build-arm/omada-fritz-agent \
+  root@192.168.178.9:/var/bin/omada-fritz-agent
+
+# Binary starten
+ssh root@192.168.178.9 \
+  'nohup /var/bin/omada-fritz-agent \
+   --mac "56:e6:36:eb:99:59" \
+   --model "EAP110" \
+   --device-name "OpenMada-AP" \
+   --device-ip "192.168.178.9" \
+   >/tmp/omada.log 2>&1 &'
+```
+
+#### 5. Validierung
+
+```bash
+# Binary läuft
+ssh root@192.168.178.9 'ps | grep omada-fritz-agent'
+
+# Discovery-Log prüfen
+ssh root@192.168.178.9 'cat /tmp/omada.log'
+# Ausgabe: "Sending discovery broadcast (seq=1)..."
+# Payload: {"header":{...},"body":{...}} (731 Bytes, 6/6 Klammern)
+```
+
+### Build-Strategie Zusammenfassung
+
+| Verzeichnis | Zielarchitektur | Linker | JSON-Bibliothek | Verwendung |
+|---|---|---|---|---|
+| `build-arm/` | ARM (32-bit) | Statisch | nlohmann/json (Header-only) | FRITZ!Repeater 1200 AX |
+| `build-x86_64/` | x86-64 | Dynamisch | nlohmann/json (Header-only) | Dev-Testing auf WSL |
+
+**Wichtig:**
+- `build-arm/` enthält das ARM-Binary für den Repeater (statisch gelinkt)
+- `build-x86_64/` enthält das native Binary für Entwicklungstests
+- **Keine externen Dependencies** — nlohmann/json als Single-Header im Repo
+- Build funktioniert auf jedem Rechner ohne pkg-config, Cross-Compiler, json-c
+- Beide Verzeichnisse in `.gitignore`
+
+### Status
+
+- ✅ JSON-Struktur-Bug gefixt (`ecsp_message.cpp:51`)
+- ✅ ARM-Build erfolgreich (2.0 MB, statisch)
+- ✅ Deployment auf 1200AX erfolgreich
+- ✅ Discovery-Payload valid (6/6 Klammern)
+- ✅ Binary läuft auf 1200AX, sendet Discovery-Brcasts

@@ -38,18 +38,23 @@ std::string build_message_json(
     oss << "version\":\"" << header.version << "\",\"verCap\":"
         << header.ver_cap << ",\"device\":\"" << header.device
         << "\",\"mac\":\"" << header.mac.value() << "\",\"type\":"
-        << to_underlying(header.type) << ",\"error\":" << header.error
-        << ",\"dest\":\"" << header.dest << "\"";
+        << to_underlying(header.type) << ",\"error\":" << header.error;
+
+    if (!header.dest.empty()) {
+        oss << ",\"dest\":\"" << header.dest << "\"";
+    }
 
     if (header.timestamp.has_value()) {
         oss << ",\"timestamp\":" << *header.timestamp;
     }
 
-    oss << "}}";
+    oss << "}";
 
     if (include_body) {
         oss << ",\"body\":" << body_json;
     }
+
+    oss << "}";
 
     return oss.str();
 }
