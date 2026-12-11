@@ -33,8 +33,8 @@ PreAdoptRequest parse_pre_adopt_request(
         result.seq = *seq;
     }
 
-    auto* header = protocol::object_member(document.get(), "header");
-    auto learned_dest = protocol::json_string(protocol::object_member(header, "dest"));
+    auto header = protocol::object_member(document.get(), "header");
+    auto learned_dest = protocol::json_string(header);
     if (learned_dest.has_value() && !learned_dest->empty()) {
         if (learned_dest->size() == 24) {
             result.destination_id = *learned_dest;
@@ -48,7 +48,7 @@ PreAdoptRequest parse_pre_adopt_request(
         return result;
     }
 
-    auto* body = protocol::ecsp_body(document.get());
+    auto body = protocol::ecsp_body(document.get());
     auto adopt_port = protocol::json_int(protocol::object_member(body, "adoptPort"));
     if (adopt_port.has_value() && *adopt_port > 0 && *adopt_port <= 65535) {
         result.adopt_port = static_cast<std::uint16_t>(*adopt_port);

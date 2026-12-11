@@ -10,10 +10,6 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Find json-c (required for ECSP JSON)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(JSON_C REQUIRED json-c)
-
 # Core library
 add_library(omada_fritz_core STATIC
     src/avm/wland_ctl.cpp
@@ -35,10 +31,6 @@ target_include_directories(omada_fritz_core
 
 target_compile_options(omada_fritz_core PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic -Wconversion>
-)
-
-target_link_libraries(omada_fritz_core PUBLIC
-    ${JSON_C_LINK_LIBRARIES}
 )
 
 # Executable
