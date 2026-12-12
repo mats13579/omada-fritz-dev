@@ -1,5 +1,16 @@
 # Projektanweisungen für Coding-Agents
 
+- Lies zu Beginn jeder neuen Aufgabe vollständig:
+ .github/copilot-instructions.md
+ .githun/work-log.md
+ .githun/work-log*.md
+
+- in etc/omada*.pcap liegen netzwerkmitschnitte eines realen Omada Clients (MAC:58-D8-12-A1-5A-5A, IP:92.168.178.32).
+
+- Beachte sämtliche darin enthaltenen Regeln verbindlich.
+- Alle relativen Pfadangaben in dieser Datei beziehen sich auf das
+- Verzeichnis, in dem die Datei selbst liegt.+## 2. Projektinformationen und Referenzen
+
 ## 1. Arbeitsverzeichnis und Pfadregeln
 
 - Das aktuelle Projektverzeichnis ist die verbindliche Arbeitsbasis.
