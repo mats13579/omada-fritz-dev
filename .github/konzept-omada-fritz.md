@@ -53,6 +53,7 @@ Controller (Omada Network Application)
    - Managed Reconnect, Managed Rediscovery
    - Periodic INFORM (InformScheduler)
    - Managed Session Loop (INFORM + SET/FORGET)
+   - Timeout vs. SSL-Fehler: EAGAIN → continue, SSL-Fehler → break
 
 3. **Configuration Domain** (aus Referenz-Code übernehmbar)
    - Typed AP config model (radio, SSID, security, VLAN)
@@ -80,6 +81,7 @@ Controller (Omada Network Application)
 - InformScheduler (periodic INFORM_REQUEST alle 3s) ✅
 - CpuRamInformProvider (CPU/RAM aus /proc/stat + /proc/meminfo) ✅
 - handle_managed_request (SET_REQUEST → SET_RESPONSE, FORGET_REQUEST → FORGET_RESPONSE) ✅
+- Timeout vs. SSL-Fehler: EAGAIN → continue, SSL-Fehler → break ✅
 
 **State-Format:**
 - JSON, version=1, 0600 Berechtigungen

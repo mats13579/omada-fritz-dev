@@ -747,6 +747,7 @@ for GNU/Linux 3.2.0, not stripped
 | 27 | State save Fix — controller_host Check in save() entfernt | ✅ |
 | 28 | InformScheduler + CpuRamInformProvider + handle_managed_request | ✅ |
 | 29 | Main Loop: Managed Session Loop nach Adoption + Reconnect | ✅ |
+| 30 | Managed Session Loop: Timeout vs. SSL-Fehler (EAGAIN → continue, SSL-Fehler → break) | ✅ |
 
 ### Phase 1: Session-State Persistence + Managed Reconnect + read-only fix (11.12.2026)
 
@@ -807,6 +808,7 @@ for GNU/Linux 3.2.0, not stripped
 - Managed Session Loop ✅
 - InformScheduler + CpuRamInformProvider ✅
 - handle_managed_request (SET/FORGET) ✅
+- Timeout vs. SSL-Fehler (EAGAIN → continue, SSL-Fehler → break) ✅
 
 **Nächste Schritte (Phase 2: WLAN/LAN Statistiken):**
 1. wland_ctl reconnaissance auf 1200AX
