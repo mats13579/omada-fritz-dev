@@ -216,11 +216,27 @@ Ja, SSH-Zugriff auf den 1200AX wird während der Entwicklung nötig sein. Notwen
    - SET_REQUEST → AVM-Konfiguration
    - Gegen Omada Controller testen
 
-5. **VLAN-Unterstützung** (auf 1200AX):
+| 4. **VLAN-Unterstützung** (auf 1200AX):
    - VLAN-Config-Mechanismus auf AVM verstehen
    - Implementieren und testen
 
-## 5. Technische Risiken
+## 5. INFORM-Payload: CPU + WiFi + Radio (12.12.2026)
+
+### Stand
+- ✅ CPU-Statistiken: `cpu_usage`, `cpu_cores`, `cpu_freq`, `cpu_stat` aus `/proc/stat`
+- ✅ WiFi-Clients: `clientStats` mit MAC, RSSI, RX/TX Rates aus `wland_ctl --get-stations`
+- ✅ Radio-Statistiken: `radioStats` mit Band, Channel, MIMO, Load aus `wland_ctl --cfg-get-role-state`
+
+### Bugs behoben
+- CPU-JSON: early return schloss JSON vorzeitig → Fix: `return` mit vollständigem Fallback
+- Stations-Parser: matchte wland_ctl-Hilfetexte → Fix: Zeilenanfang + MAC-Validierung
+- Radio-Band: "2.4 GHz"/"5 GHz" nicht in Rolle-State-Output → Fix: channel_info kHz-Wert
+
+### Status
+- ⏳ Cross-Compile für ARM muss noch deployed werden
+- ⏳ INFORM-Output gegen Controller verifizieren
+
+## 6. Technische Risiken
 
 | Risiko | Wahrscheinlichkeit | Auswirkung | Mitigation |
 |---|---|---|---|
@@ -230,7 +246,7 @@ Ja, SSH-Zugriff auf den 1200AX wird während der Entwicklung nötig sein. Notwen
 | OpenSSL/libjson-c auf 1200AX nicht verfügbar | Gering | Mittel | Freetz-NG kann Dependencies mitbringen |
 | AVM Firmware-Updates überschreiben Agent | Mittel | Mittel | Agent muss in Freetz-NG Image integriert werden |
 
-## 6. Empfohlene Technologie-Entscheidungen
+## 7. Empfohlene Technologie-Entscheidungen
 
 ### Sprache: C++17 (aus omada-device-agent-cpp)
 

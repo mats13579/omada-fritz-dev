@@ -6,7 +6,8 @@
 #include <sstream>
 
 #include "openomada/application/settings.hpp"
-#include "openomada/application/cpu_ram_inform_provider.hpp"
+#include "openomada/avm/avm_inform_provider.hpp"
+#include "openomada/avm/default_platform.hpp"
 #include "openomada/domain/device_profile.hpp"
 #include "openomada/lifecycle/adoption.hpp"
 #include "openomada/lifecycle/discovery.hpp"
@@ -51,7 +52,8 @@ static void run_managed_session_loop(
     scheduler.start(state.sequence_id.value_or(0), 0);
 
     // InformProvider erstellen
-    openomada::application::CpuRamInformProvider inform_provider;
+    openomada::avm::DefaultAvmPlatform platform;
+    openomada::avm::AvmInformProvider inform_provider(&platform);
 
     // ControllerSession erstellen
     openomada::lifecycle::ControllerSession controller_session;
@@ -125,7 +127,12 @@ static void run_managed_session_loop(
                 }
             }
         } else if (!recv_result.ok) {
-            // Fehler beim Empfang
+            // Timeout (EAGAIN/EWOULDBLOCK) → weiter im Loop
+            if (recv_result.timeout) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                continue;
+            }
+            // Echtes Fehler (SSL, Connection closed) → Session beenden
             std::cerr << "Receive error: " << recv_result.error << std::endl;
             break;
         }

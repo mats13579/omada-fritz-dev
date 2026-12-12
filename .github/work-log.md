@@ -816,3 +816,175 @@ for GNU/Linux 3.2.0, not stripped
 3. WLAN-Radio-Statistiken über wland_ctl --cfg-get-role-state
 4. LAN-Telemetrie über /proc/net/dev
 5. INFORM mit echten WLAN/LAN-Daten statt CPU/RAM
+
+## 12. Erweiterte Telemetrie: CPU + WiFi-Client + Radio-Statistiken (12.12.2026)
+
+### Problem
+- `cpu_usage` und `memory_usage` in INFORM zu kurz — CPU-Auslastung nicht sichtbar
+- Keine WiFi-Client- oder Radio-Daten im INFORM
+
+### Implementiert
+
+**Neue Dateien:**
+- `include/openomada/avm/avm_inform_provider.hpp` — Interface
+- `src/avm/avm_inform_provider.cpp` — CPU, Client, Radio JSON-Generierung
+- `include/openomada/avm/default_platform.hpp` — Default AVM Platform
+- `src/avm/default_platform.cpp` — wland_ctl calls für Radio/Client/Roles
+
+**Änderungen:**
+- `src/cli/main.cpp` — `CpuRamInformProvider` → `AvmInformProvider`
+- `CMakeLists.txt` — Neue Dateien, OpenSSL für x86_64/ARM bedingt
+- `src/application/cpu_ram_inform_provider.cpp` — Entfällt (ersetzt)
+
+### INFORM-Body jetzt mit:
+
+```json
+{
+  "cpuStats": {
+    "cpu_usage": 23,
+    "cpu_cores": 2,
+    "cpu_freq": "800 MHz",
+    "cpu_stat": { "user": 1200, "nice": 0, "system": 800, "idle": 5000, "iowait": 100, "irq": 50, "softirq": 30, "steal": 0 }
+  },
+  "clientStats": [
+    {
+      "mac": "c8:d7:78:9a:61:3f",
+      "ip": "192.168.178.10",
+      "ssid": "WLAN1",
+      "rid": 0,
+      "rssi": -61,
+      "rxR": 65000,
+      "txR": 1000
+    }
+  ],
+  "radioStats": [
+    { "rid": 0, "band": "2g", "channel": 11, "channelWidth": 40, "maxTxRate": 286, "maxRxRate": 286, "mimoStreams": "2x2", "mediumChannelLoad": 34 },
+    { "rid": 1, "band": "5g", "channel": 48, "channelWidth": 160, "maxTxRate": 1201, "maxRxRate": 1201, "mimoStreams": "2x2", "mediumChannelLoad": 2 }
+  ]
+}
+```
+
+### Status
+- ✅ ARM-Build erfolgreich (6.1 MB, statisch)
+- ✅ x86_64-Build erfolgreich (679 KB, dynamisch)
+- ✅ Binary auf 1200AX deployed
+- ⏳ INFORM-Nachrichten noch nicht gesendet — Controller muss PRE_ADOPT_REQUEST senden
+
+|### Nächste Schritte
+1. Controller in Omada-UI: Gerät zulassen → PRE_ADOPT_REQUEST
+2. Adoption durchlaufen → INFORM mit CPU/Client/Radio gesendet
+3. INFORM-Output im Terminal prüfen
+
+## 13. INFORM-Payload-Bugs: CPU-JSON, Stations-Parser, Radio-Band (12.12.2026)
+
+### Problem: INFORM-Payload enthält ungültige Daten
+
+**Echtzeit-Log vom 1200AX zeigt:**
+
+```
+"cpuStats":{,"cpu_usage":0,"cpu_cores":2,"cpu_stat":{,"user":92937,...}}
+"clientStats":[
+  {"mac":"","rssi":-100},
+  {"mac":"BLOCK","ip":"Optional:","rssi":-100},
+  {"mac":"CHANNEL","ip":"--env-get-channel-list","rssi":-100},
+  {"mac":"WLANDCTL","rssi":-100},
+  ...60+ falsche Entries...
+]
+"radioStats":[]
+```
+
+**Drei Bugs identifiziert:**
+
+1. **CPU-JSON**: `{"cpuStats":{,"cpu_usage":0}` — parsefehlerhaftes JSON
+   - Root cause: early return `out += "\\\"cpu_usage\\\":0}"` schließt JSON-Objekt vorzeitig
+   - `cpu_cores`, `cpu_freq`, `cpu_stat` werden danach angehängt → ungültiges JSON
+
+2. **Stations-Parser**: 60+ "falsche" Clients (MACs wie `BLOCK`, `CHANNEL`, `WLANDCTL`)
+   - Root cause: `line.find("Client [")` matcht auch wland_ctl-Hilfetexte
+   - MAC-Validierung fehlt — jede Zeile mit "Client [" wird als Client-Header interpretiert
+
+3. **Radio-Band-Erkennung**: `radioStats` bleibt leer
+   - Root cause: `parse_wland_ctl_role_state()` sucht nach "2.4 GHz"/"5 GHz" in Output
+   - Rolle-State-Ausgabe enthält diese Strings NICHT — nur `channel_info` mit kHz-Werten
+
+### Fixes
+
+**Datei: `src/avm/wland_ctl.cpp`**
+
+| Bug | Zeile | Vorher | Nachher |
+|-----|-------|--------|---------|
+| Stations-Parser | 212 | `line.find("Client [")` | `line.rfind("Client [", 0) == 0` (nur nicht-eingerückt) |
+| Stations-Parser | 218 | `try/catch` für MAC | MAC-Format-Validierung: 17 Zeichen, 5 Doppelpunkte |
+| Radio-Band | 292-296 | `line.find("2.4 GHz")` | `channel_info` kHz-Wert: `< 3000000` → `2g`, `≥ 3000000` → `5g` |
+| Rate-Parsing | 329-333 | `extract_eq_int64("max_tx_rate")` | `extract_rate()` für "286MBit/s" → `286` |
+
+**Datei: `src/avm/avm_inform_provider.cpp`**
+
+| Bug | Zeile | Vorher | Nachher |
+|-----|-------|--------|---------|
+| CPU-JSON | 105, 115 | `out += "\\\"cpu_usage\\\":0}"` | `out += "\\\"cpu_usage\\\":0,"` (nicht schließen) |
+| CPU-JSON | 105, 115 | `return out;` | Vollständiger Fallback mit allen Feldern |
+
+### Verifizierte wland_ctl-Ausgabe (1200AX)
+
+```
+--get-stations 301: Client [C8:D7:78:9A:61:3F]:
+  signal_rssi: -63, signal_quality: 69
+  rate_tx_current: 65000, rate_rx_current: 72200 kbps
+  streams_tx: 1, streams_rx: 1
+
+--cfg-get-role-state 301 (2.4 GHz):
+  max_tx_rate = 286MBit/s, max_rx_rate = 286MBit/s
+  channel_ex = lowest: 9, primary: 11, highest: 13
+  channel_width = 20 MHz
+  medium channel load = 27%
+
+--cfg-get-roles: 8 Rollen (301-308)
+  Role_301: AP_HOME, 2.4 GHz, enabled
+  Role_302: AP_HOME, 5 GHz, enabled
+  Role_303: REPEATER, 2.4 GHz, enabled
+  Role_304: REPEATER, 5 GHz, enabled
+```
+
+### Erwarteter INFORM-Output (nach Fixes)
+
+```json
+{
+  "cpuStats": {
+    "cpu_usage": 5,
+    "cpu_cores": 2,
+    "cpu_freq": "1200 MHz",
+    "cpu_stat": {
+      "user": 92937, "nice": 0, "system": 264224,
+      "idle": 15693979, "iowait": 210, "irq": 155910,
+      "softirq": 1208925, "steal": 0
+    }
+  },
+  "clientStats": [
+    {
+      "mac": "c8:d7:78:9a:61:3f",
+      "rssi": -63, "rxR": 72200, "txR": 65000
+    }
+  ],
+  "radioStats": [
+    {
+      "rid": 0, "band": "2g", "channel": 11,
+      "channelWidth": 20, "maxTxRate": 286, "maxRxRate": 286,
+      "mimoStreams": "2x2", "mediumChannelLoad": 27
+    },
+    {
+      "rid": 1, "band": "5g", "channel": 48,
+      "channelWidth": 80, "maxTxRate": 1201, "maxRxRate": 1201,
+      "mimoStreams": "2x2", "mediumChannelLoad": 2
+    }
+  ]
+}
+```
+
+### Status
+- ✅ CPU-JSON Fix (avm_inform_provider.cpp)
+- ✅ Stations-Parser Fix (wland_ctl.cpp)
+- ✅ Radio-Band Fix (wland_ctl.cpp)
+- ✅ Build erfolgreich (keine Errors)
+- ⏳ Cross-Compile für ARM muss noch deployed werden
+- ⏳ INFORM-Output gegen Controller verifizieren

@@ -1,6 +1,7 @@
 #include "openomada/lifecycle/managed_session.hpp"
 
 #include <algorithm>
+#include <iostream>
 
 namespace openomada::lifecycle {
 
@@ -46,14 +47,22 @@ transport::TransportStatus send_inform(
         return transport::TransportStatus::success();
     }
     const auto snapshot = provider.build(scheduled.need_reply, scheduled.uptime_seconds);
-    return transport.send_payload(application::build_inform_request_json(
+    std::string json = application::build_inform_request_json(
         settings,
         profile,
         scheduled.seq,
         controller_id,
         snapshot,
         timestamp_ms
-    ));
+    );
+
+    std::cout << "DEBUG: INFORM seq=" << scheduled.seq
+              << " payload_size=" << json.size()
+              << " extra_members=" << snapshot.extra_body_members.size()
+              << std::endl;
+    std::cout << "DEBUG: payload=" << json << std::endl;
+
+    return transport.send_payload(json);
 }
 
 } // namespace openomada::lifecycle

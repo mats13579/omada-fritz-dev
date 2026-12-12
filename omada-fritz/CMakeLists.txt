@@ -21,6 +21,8 @@ add_library(omada_fritz_core STATIC
     src/transport/udp_discovery.cpp
     src/transport/tls_client.cpp
     src/application/inform.cpp
+    src/avm/default_platform.cpp
+    src/avm/avm_inform_provider.cpp
     src/lifecycle/discovery.cpp
     src/lifecycle/adoption.cpp
     src/lifecycle/reconnect.cpp
@@ -32,7 +34,6 @@ add_library(omada_fritz_core STATIC
     src/domain/mac_address.cpp
     src/crypto/hash.cpp
     src/crypto/random.cpp
-    src/application/cpu_ram_inform_provider.cpp
 )
 
 target_include_directories(omada_fritz_core
@@ -40,17 +41,28 @@ target_include_directories(omada_fritz_core
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-# OpenSSL aus eigenem ARM Build (hard-float, EABI5)
-set(OPENSSL_ROOT_DIR "/tmp/openssl")
-target_include_directories(omada_fritz_core PUBLIC
-    ${OPENSSL_ROOT_DIR}/include
-)
-target_link_libraries(omada_fritz_core PRIVATE
-    ${OPENSSL_ROOT_DIR}/libssl.a
-    ${OPENSSL_ROOT_DIR}/libcrypto.a
-    -ldl
-    -latomic
-)
+# OpenSSL: ARM Build → statisch aus /tmp/openssl, x86_64 → system dynamisch
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm" OR CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(OPENSSL_ROOT_DIR "/tmp/openssl")
+    target_include_directories(omada_fritz_core PUBLIC
+        ${OPENSSL_ROOT_DIR}/include
+    )
+    target_link_libraries(omada_fritz_core PRIVATE
+        ${OPENSSL_ROOT_DIR}/libssl.a
+        ${OPENSSL_ROOT_DIR}/libcrypto.a
+        -ldl
+        -latomic
+    )
+else()
+    find_package(OpenSSL REQUIRED)
+    target_include_directories(omada_fritz_core PUBLIC
+        ${OPENSSL_INCLUDE_DIR}
+    )
+    target_link_libraries(omada_fritz_core PRIVATE
+        OpenSSL::SSL
+        OpenSSL::Crypto
+    )
+endif()
 
 target_compile_options(omada_fritz_core PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic -Wconversion>

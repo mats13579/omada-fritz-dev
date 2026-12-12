@@ -41,18 +41,50 @@ void drop_ssl_errors() {
 }
 
 /// Read exactly `size` bytes from the SSL connection.
+/// Handles SSL_ERROR_WANT_READ/WRITE by retrying (non-blocking mode).
 static ssize_t ssl_read_exact(SSL* ssl_obj, void* out, std::size_t size) {
     char* buf = static_cast<char*>(out);
     std::size_t remaining = size;
     while (remaining > 0) {
         int rc = SSL_read(ssl_obj, buf, static_cast<int>(remaining));
-        if (rc <= 0) {
-            return -1;
+        if (rc > 0) {
+            buf += rc;
+            remaining -= static_cast<std::size_t>(rc);
+            continue;
         }
-        buf += rc;
-        remaining -= static_cast<std::size_t>(rc);
+        int ssl_error = SSL_get_error(ssl_obj, rc);
+        if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE) {
+            // Retry — non-blocking SSL
+            continue;
+        }
+        if (ssl_error == SSL_ERROR_ZERO_RETURN) {
+            return -1; // peer closed
+        }
+        return -1;
     }
     return size;
+}
+
+/// Write all `size` bytes from `buf` via SSL.
+/// Handles SSL_ERROR_WANT_READ/WRITE by retrying.
+static bool ssl_write_all(SSL* ssl_obj, const void* buf, std::size_t size) {
+    const char* data = static_cast<const char*>(buf);
+    std::size_t remaining = size;
+    while (remaining > 0) {
+        int rc = SSL_write(ssl_obj, data, static_cast<int>(remaining));
+        if (rc > 0) {
+            data += rc;
+            remaining -= static_cast<std::size_t>(rc);
+            continue;
+        }
+        int ssl_error = SSL_get_error(ssl_obj, rc);
+        if (ssl_error == SSL_ERROR_WANT_READ || ssl_error == SSL_ERROR_WANT_WRITE) {
+            // Retry — non-blocking SSL
+            continue;
+        }
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -152,6 +184,12 @@ TransportStatus TlsFrameTransport::connect(const std::string& host,
 
     ssl_ = ssl;
     SSL_set_fd(ssl, fd);
+
+    // Set SNI hostname — required by Omada Controller for site identification
+    if (!host.empty()) {
+        SSL_set_tlsext_host_name(ssl, host.c_str());
+    }
+
     SSL_set_connect_state(ssl);
 
     // Perform TLS handshake
@@ -178,16 +216,9 @@ TransportStatus TlsFrameTransport::send_payload(std::string_view payload) {
     const std::vector<std::uint8_t> frame = protocol::encode_frame(payload);
 
     // Send frame via SSL
-    const char* data = reinterpret_cast<const char*>(frame.data());
-    std::size_t remaining = frame.size();
-    while (remaining > 0) {
-        int rc = SSL_write(ssl_, data, static_cast<int>(remaining));
-        if (rc <= 0) {
-            drop_ssl_errors();
-            return TransportStatus::failure("SSL_write failed");
-        }
-        data += rc;
-        remaining -= static_cast<std::size_t>(rc);
+    if (!ssl_write_all(ssl_, frame.data(), frame.size())) {
+        drop_ssl_errors();
+        return TransportStatus::failure("SSL_write failed");
     }
 
     return TransportStatus::success();
@@ -261,6 +292,7 @@ ReceiveResult TlsFrameTransport::receive_payload() {
 
 void TlsFrameTransport::close() noexcept {
     if (ssl_) {
+        SSL_shutdown(ssl_);
         SSL_free(ssl_);
         ssl_ = nullptr;
     }

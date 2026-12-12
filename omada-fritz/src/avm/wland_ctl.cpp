@@ -12,13 +12,10 @@ namespace openomada::avm {
 
 // Helper: strip log prefix "[timestamp] wland_ctl[pid]: [INFO] function():line: "
 static std::string strip_log_line(const std::string& line) {
-    // Try to find the log pattern: "[...] wland_ctl[...]: [INFO] ..."
     size_t wland = line.find("wland_ctl[");
     if (wland != std::string::npos) {
-        // Find [INFO] after wland_ctl
         size_t info = line.find("[INFO]", wland);
         if (info != std::string::npos) {
-            // Find the LAST ": " after [INFO] — this separates log metadata from data
             size_t last_colon = info;
             while (true) {
                 size_t next = line.find(": ", last_colon + 2);
@@ -26,18 +23,15 @@ static std::string strip_log_line(const std::string& line) {
                 last_colon = next;
             }
             std::string rest = line.substr(last_colon + 2);
-            // Trim leading whitespace
             size_t start = rest.find_first_not_of(" \t");
             if (start != std::string::npos) {
                 return rest.substr(start);
             }
         }
     }
-    // No log prefix found, return as-is
     return line;
 }
 
-// Process all lines, stripping log prefix from each
 static std::string strip_log(const std::string& output) {
     std::string result;
     std::istringstream iss(output);
@@ -50,7 +44,7 @@ static std::string strip_log(const std::string& output) {
     return result;
 }
 
-// Helper: extract value after "field:" from a line
+// Helper: extract value after "field: " from a line
 static bool extract_colon(const std::string& line, const std::string& field, std::string& value) {
     size_t pos = line.find(field + ":");
     if (pos == std::string::npos) return false;
@@ -59,14 +53,12 @@ static bool extract_colon(const std::string& line, const std::string& field, std
     size_t end = line.find("\n", start);
     if (end == std::string::npos) end = line.size();
     value = line.substr(start, end - start);
-    // Trim trailing whitespace
     while (!value.empty() && std::isspace(static_cast<unsigned char>(value.back()))) {
         value.pop_back();
     }
     return true;
 }
 
-// Helper: extract integer after "field: value"
 static bool extract_colon_int(const std::string& line, const std::string& field, int& value) {
     std::string val;
     if (!extract_colon(line, field, val)) return false;
@@ -78,7 +70,6 @@ static bool extract_colon_int(const std::string& line, const std::string& field,
     }
 }
 
-// Helper: extract int64 after "field: value" (value may have trailing text like "kbps")
 static bool extract_colon_int64(const std::string& line, const std::string& field, int64_t& value) {
     std::string val;
     if (!extract_colon(line, field, val)) return false;
@@ -105,7 +96,6 @@ static bool extract_eq(const std::string& line, const std::string& field, std::s
     return true;
 }
 
-// Helper: extract int after "field = value"
 static bool extract_eq_int(const std::string& line, const std::string& field, int& value) {
     std::string val;
     if (!extract_eq(line, field, val)) return false;
@@ -117,7 +107,6 @@ static bool extract_eq_int(const std::string& line, const std::string& field, in
     }
 }
 
-// Helper: extract int64 after "field = valueMBit/s" or similar
 static bool extract_eq_int64(const std::string& line, const std::string& field, int64_t& value) {
     std::string val;
     if (!extract_eq(line, field, val)) return false;
@@ -134,7 +123,6 @@ static bool extract_mimo(const std::string& line, int& tx, int& rx) {
     size_t pos = line.find("mimo_streams =");
     if (pos == std::string::npos) return false;
     std::string rest = line.substr(pos + 12);
-    // Find "tx: "
     size_t tx_pos = rest.find("tx:");
     if (tx_pos == std::string::npos) return false;
     size_t tx_start = rest.find_first_not_of(" \t", tx_pos + 3);
@@ -144,7 +132,6 @@ static bool extract_mimo(const std::string& line, int& tx, int& rx) {
     std::string tx_str = rest.substr(tx_start, tx_end - tx_start);
     try { tx = std::stoi(tx_str); } catch (...) { tx = 0; }
 
-    // Find "rx: "
     size_t rx_pos = rest.find("rx:");
     if (rx_pos == std::string::npos) return false;
     size_t rx_start = rest.find_first_not_of(" \t", rx_pos + 3);
@@ -166,9 +153,29 @@ static bool extract_channel_ex(const std::string& line, int& channel) {
     if (primary_pos == std::string::npos) return false;
     size_t start = rest.find_first_not_of(" \t", primary_pos + 8);
     if (start == std::string::npos) return false;
-    std::string num_str = rest.substr(start, rest.find(",", start) - start);
+    std::string num_str = rest.substr(start);
+    size_t comma = num_str.find(",");
+    if (comma != std::string::npos) num_str = num_str.substr(0, comma);
     try {
         channel = std::stoi(num_str);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Helper: extract rate from "rate = XXX kbps" or "rate = XXXMBit/s"
+static bool extract_rate(const std::string& line, const std::string& field, int64_t& value) {
+    std::string val;
+    if (!extract_eq(line, field, val)) return false;
+    // Remove trailing text like "kbps" or "MBit/s"
+    size_t first_digit = val.find_first_of("0123456789");
+    if (first_digit == std::string::npos) return false;
+    std::string num_str = val.substr(first_digit);
+    size_t comma = num_str.find(",");
+    if (comma != std::string::npos) num_str = num_str.substr(0, comma);
+    try {
+        value = std::stoll(num_str);
         return true;
     } catch (...) {
         return false;
@@ -209,16 +216,24 @@ std::vector<ClientInfo> parse_wland_ctl_stations(const std::string& output) {
 
     while (std::getline(iss, line)) {
         // Check for client MAC header: "Client [MAC]:"
-        if (line.find("Client [") != std::string::npos && line.find("]:") != std::string::npos) {
+        // Only match lines that start with "Client [" (not indented)
+        if (line.rfind("Client [", 0) == 0 && line.find("]:") != std::string::npos) {
             size_t start = line.find("[");
-            size_t end = line.find("]");
+            size_t end = line.find("]:");
             if (start != std::string::npos && end != std::string::npos) {
                 std::string mac_str = line.substr(start + 1, end - start - 1);
-                try {
-                    current = ClientInfo();
-                    current.mac = domain::MacAddress(mac_str);
-                    in_client = true;
-                } catch (const std::exception&) {
+                // Validate MAC format: XX:XX:XX:XX:XX:XX
+                if (mac_str.size() == 17 && mac_str[2] == ':' && mac_str[5] == ':' &&
+                    mac_str[8] == ':' && mac_str[11] == ':' && mac_str[14] == ':') {
+                    try {
+                        current = ClientInfo();
+                        current.mac = domain::MacAddress(mac_str);
+                        in_client = true;
+                    } catch (const std::exception&) {
+                        in_client = false;
+                        continue;
+                    }
+                } else {
                     in_client = false;
                     continue;
                 }
@@ -273,11 +288,23 @@ RadioState parse_wland_ctl_role_state(const std::string& output) {
         int int_val = 0;
         int64_t int64_val = 0;
 
-        // Detect band from line content
-        if (line.find("2.4 GHz") != std::string::npos) {
-            state.band = "2g";
-        } else if (line.find("5 GHz") != std::string::npos) {
-            state.band = "5g";
+        // Detect band from channel_info kHz value
+        if (line.find("channel_info") != std::string::npos) {
+            size_t pos = line.find("primary:");
+            if (pos != std::string::npos) {
+                std::string rest = line.substr(pos + 8);
+                size_t start = rest.find_first_not_of(" \t");
+                if (start != std::string::npos) {
+                    std::string num_str = rest.substr(start);
+                    size_t comma = num_str.find(",");
+                    if (comma != std::string::npos) num_str = num_str.substr(0, comma);
+                    try {
+                        long long khz = std::stoll(num_str);
+                        if (khz < 3000000) state.band = "2g";
+                        else if (khz >= 3000000) state.band = "5g";
+                    } catch (...) {}
+                }
+            }
         }
 
         // Parse role state line: "Role '301', state: 'ON_AIR'"
@@ -298,10 +325,11 @@ RadioState parse_wland_ctl_role_state(const std::string& output) {
             state.channel_width = int_val;
         }
 
-        if (extract_eq_int64(line, "max_tx_rate", int64_val)) {
+        // max_tx_rate = 286MBit/s → parse number
+        if (extract_rate(line, "max_tx_rate", int64_val)) {
             state.max_tx_rate = int64_val;
         }
-        if (extract_eq_int64(line, "max_rx_rate", int64_val)) {
+        if (extract_rate(line, "max_rx_rate", int64_val)) {
             state.max_rx_rate = int64_val;
         }
 
@@ -311,7 +339,7 @@ RadioState parse_wland_ctl_role_state(const std::string& output) {
             state.mimo_rx = rx;
         }
 
-        // "medium channel load = 29%"
+        // "medium channel load = 27%"
         if (extract_eq_int(line, "medium channel load", int_val)) {
             state.medium_load = int_val;
         }
@@ -331,7 +359,8 @@ std::vector<WlanRole> parse_wland_ctl_roles(const std::string& output) {
 
     while (std::getline(iss, line)) {
         // Role header: "Role_301 (enabled)" or "Role_305 (disabled)"
-        if (line.find("Role_") != std::string::npos && line.find("(") != std::string::npos) {
+        // Must start with "Role_" (not indented)
+        if (line.rfind("Role_", 0) == 0 && line.find("(") != std::string::npos) {
             // Save previous role
             if (in_role && current.role_id > 0) {
                 roles.push_back(std::move(current));
@@ -389,9 +418,10 @@ std::vector<WlanRole> parse_wland_ctl_roles(const std::string& output) {
         }
 
         if (extract_colon(line, "if_name:", val)) {
-            // Remove quotes
+            // Remove quotes and trailing comma
             if (!val.empty() && val[0] == '\'') val = val.substr(1);
             if (!val.empty() && val.back() == '\'') val.pop_back();
+            if (!val.empty() && val.back() == ',') val.pop_back();
             current.if_name = val;
         }
 
