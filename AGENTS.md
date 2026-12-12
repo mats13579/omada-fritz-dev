@@ -2,8 +2,8 @@
 
 - Lies zu Beginn jeder neuen Aufgabe vollständig:
  .github/copilot-instructions.md
- .githun/work-log.md
- .githun/work-log*.md
+ .github/work-log.md
+ .github/work-log*.md
 
 - in etc/omada*.pcap liegen netzwerkmitschnitte eines realen Omada Clients (MAC:58-D8-12-A1-5A-5A, IP:92.168.178.32).
 
